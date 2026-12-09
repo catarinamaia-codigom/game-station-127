@@ -27,6 +27,8 @@ var DemoRepo = (function () {
     update: function (t, id, patch) { var r = carregar().t[t].filter(function (x) { return x.id === id; })[0]; if (r) Object.keys(patch).forEach(function (k) { r[k] = copia(patch[k] === undefined ? '' : patch[k]); }); },
     remove: function (t, id) { var d = carregar(); d.t[t] = d.t[t].filter(function (x) { return x.id !== id; }); },
     clear: function (t) { carregar().t[t] = []; },
+    salvarFoto: function (id, dados) { var d = carregar(); d.t.Fotos = d.t.Fotos.filter(function (x) { return x.id !== id; }); if (dados) d.t.Fotos.push({ id: id, dados: dados, ts: Date.now() }); },
+    lerFotos: function (ids) { var o = {}; carregar().t.Fotos.forEach(function (f) { if (ids.indexOf(f.id) >= 0) o[f.id] = f.dados; }); return o; },
     getConfig: function () { return copia(carregar().config); },
     setConfig: function (c) { carregar().config = copia(c); },
     getSecret: function (k) { return carregar().secrets[k]; },

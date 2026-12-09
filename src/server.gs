@@ -26,37 +26,89 @@ function doPost(e) {
 }
 function json_(txt) { return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON); }
 
-// Ponto único de entrada chamado pela página (google.script.run.api)
+// Ponto único de entrada chamado pela página (google.script.run.api ou POST)
+//  - leituras ("estado") saem do cache, reconstruído no máximo a cada ~10 s por UMA execução;
+//  - escritas seguram a trava só pelo tempo da gravação; o estado novo e a aba Ranking
+//    são montados depois de soltar a trava, para não enfileirar outros aparelhos.
 function api(acao, dadosJson, sessao) {
   var cache = CacheService.getScriptCache();
-  if (acao === 'estado') {
-    var c = cache.get('estado');
-    if (c) return c;
-  }
-  // proteção contra tentativa e erro nos tokens de 4 dígitos: 15 erros em 10 min bloqueiam a ativação por 10 min
-  if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
-    return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
-  }
-  var escrita = !GSCore.ehLeitura(acao);
-  var lock = null;
   try {
-    if (escrita) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
-    var repo = RepoPlanilha_();
-    var dados = dadosJson ? JSON.parse(dadosJson) : {};
-    var r = GSCore.executar(repo, acao, dados, sessao);
-    var out = JSON.stringify({ ok: true, dados: r });
-    if (acao === 'estado' && out.length < 95000) cache.put('estado', out, 8);
-    if (escrita) {
-      cache.remove('estado');
-      if (GSCore.afetaRanking(acao)) escreverAbaRanking_(repo);
+    if (acao === 'estado') return lerEstado_(cache);
+    if (acao === 'fotos') return lerFotosCache_(cache, dadosJson);
+    if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
+      return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
     }
+    var dados = dadosJson ? JSON.parse(dadosJson) : {};
+    if (GSCore.ehLeitura(acao)) return JSON.stringify({ ok: true, dados: GSCore.executar(RepoPlanilha_(), acao, dados, sessao) });
+
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) return JSON.stringify({ ok: false, ocupado: true, erro: 'Muita gente usando ao mesmo tempo. Tentando de novo…' });
+    var out, ver;
+    try {
+      var repo = RepoPlanilha_();
+      out = JSON.stringify({ ok: true, dados: GSCore.executar(repo, acao, dados, sessao) });
+      SpreadsheetApp.flush();
+      ver = String(Date.now()) + Math.random();
+      cache.put('estadoVer', ver, 21600);
+      cache.remove('estadoFresh');
+      if (GSCore.afetaRanking(acao)) cache.put('rkPendente', '1', 21600);
+    } finally {
+      lock.releaseLock();
+    }
+    try { construirEstado_(cache, ver); } catch (e) { }
     return out;
   } catch (err) {
     if (acao === 'ativarToken') cache.put('falhasToken', String(Number(cache.get('falhasToken') || 0) + 1), 600);
     return JSON.stringify({ ok: false, erro: String(err && err.message || err) });
-  } finally {
-    if (lock) lock.releaseLock();
   }
+}
+
+// ---- cache em pedaços (o CacheService aceita até ~100 KB por chave)
+var PEDACO_ = 45000;
+function cacheGetGrande_(cache, k) {
+  var n = Number(cache.get(k + '_n') || 0); if (!n) return null;
+  var ks = []; for (var i = 0; i < n; i++) ks.push(k + '_' + i);
+  var m = cache.getAll(ks), s = '';
+  for (var j = 0; j < n; j++) { if (m[ks[j]] == null) return null; s += m[ks[j]]; }
+  return s;
+}
+function cachePutGrande_(cache, k, str, ttl) {
+  var o = {}, n = Math.max(1, Math.ceil(str.length / PEDACO_));
+  for (var i = 0; i < n; i++) o[k + '_' + i] = str.substr(i * PEDACO_, PEDACO_);
+  o[k + '_n'] = String(n);
+  cache.putAll(o, ttl);
+}
+function lerEstado_(cache) {
+  var dado = cacheGetGrande_(cache, 'estado');
+  if (dado && (cache.get('estadoFresh') || cache.get('estadoMontando'))) return dado;
+  cache.put('estadoMontando', '1', 20);
+  return construirEstado_(cache, null);
+}
+// monta o estado e guarda no cache; se outra escrita aconteceu no meio, não sobrescreve a mais nova
+function construirEstado_(cache, ver) {
+  var repo = RepoPlanilha_();
+  var out = JSON.stringify({ ok: true, dados: GSCore.executar(repo, 'estado', {}, '') });
+  if (!ver || cache.get('estadoVer') === ver) {
+    cachePutGrande_(cache, 'estado', out, 21600);
+    cache.put('estadoFresh', '1', 10);
+  }
+  cache.remove('estadoMontando');
+  if (cache.get('rkPendente') && !cache.get('rkRecente')) {
+    cache.put('rkRecente', '1', 30); cache.remove('rkPendente');
+    try { escreverAbaRanking_(repo); } catch (e) { }
+  }
+  return out;
+}
+function lerFotosCache_(cache, dadosJson) {
+  var ids = ((dadosJson ? JSON.parse(dadosJson) : {}).ids || []).slice(0, 200), out = {}, falta = [];
+  var m = ids.length ? cache.getAll(ids.map(function (id) { return 'foto_' + id; })) : {};
+  ids.forEach(function (id) { if (m['foto_' + id]) out[id] = m['foto_' + id]; else falta.push(id); });
+  if (falta.length) {
+    var lidas = RepoPlanilha_().lerFotos(falta), put = {};
+    Object.keys(lidas).forEach(function (id) { out[id] = lidas[id]; put['foto_' + id] = lidas[id]; });
+    if (Object.keys(put).length) cache.putAll(put, 21600);
+  }
+  return JSON.stringify({ ok: true, dados: out });
 }
 
 // --------------------------------------------------------------- instalação
@@ -181,7 +233,26 @@ function RepoPlanilha_() {
       var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Math.random());
       return ((b[0] & 255) * 256 + (b[1] & 255)) % n;
     },
-    now: function () { return Date.now(); }
+    now: function () { return Date.now(); },
+    // fotos: lê só a coluna de ids e grava/lê apenas as linhas necessárias
+    salvarFoto: function (id, dados) {
+      var s = sh('Fotos'), n = s.getLastRow() - 1, linha = 0;
+      if (n > 0) { var ids = s.getRange(2, 1, n, 1).getValues(); for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) { linha = i + 2; break; } }
+      if (!dados) { if (linha) s.deleteRow(linha); }
+      else if (linha) s.getRange(linha, 2, 1, 2).setValues([[dados, Date.now()]]);
+      else s.getRange(Math.max(s.getLastRow(), 1) + 1, 1, 1, 3).setValues([[id, dados, Date.now()]]);
+      CacheService.getScriptCache().remove('foto_' + id);
+    },
+    lerFotos: function (lista) {
+      var s = sh('Fotos'), n = s.getLastRow() - 1, out = {};
+      if (n <= 0 || !lista.length) return out;
+      var ids = s.getRange(2, 1, n, 1).getValues();
+      for (var i = 0; i < ids.length; i++) {
+        var id = String(ids[i][0]);
+        if (lista.indexOf(id) >= 0) out[id] = String(s.getRange(i + 2, 2).getValue());
+      }
+      return out;
+    }
   };
   return R;
 }

@@ -368,8 +368,7 @@ var GSCore = (function () {
     if (d.foto) {
       var foto = String(d.foto);
       if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(foto) || foto.length > 24000) erro('Foto inválida ou grande demais.');
-      var ex = repo.all('Fotos').filter(function (x) { return x.id === p.id; })[0];
-      if (ex) repo.update('Fotos', p.id, { dados: foto, ts: repo.now() }); else repo.insert('Fotos', { id: p.id, dados: foto, ts: repo.now() });
+      repo.salvarFoto(p.id, foto);
       patch.avatar = 'foto:' + repo.now();
     } else if (d.avatar !== undefined) {
       if (!/^f:[a-z0-9]{2,20}$/.test(String(d.avatar))) erro('Figurinha inválida.');
@@ -380,9 +379,7 @@ var GSCore = (function () {
   };
 
   A.fotos = function (repo, d) {
-    var ids = (d.ids || []).slice(0, 200), out = {};
-    repo.all('Fotos').forEach(function (f) { if (ids.indexOf(f.id) >= 0) out[f.id] = f.dados; });
-    return out;
+    return repo.lerFotos((d.ids || []).slice(0, 200));
   };
 
   A.minhaSessao = function (repo, d, sessao) {
@@ -664,7 +661,7 @@ var GSCore = (function () {
     var novos = [], dup = 0, semGrupo = [], atualizados = 0;
     String(d.texto || '').split(/\r?\n/).forEach(function (linha) {
       var partes = linha.split(/\t|;/).map(function (x) { return x.trim(); });
-      var nome = (partes[0] || '').replace(/^\d+[\s.)-]+/, '').replace(/[^\p{L}\p{M}' .-]/gu, '').replace(/\s+/g, ' ').trim();
+      var nome = (partes[0] || '').replace(/^\d+[\s.)-]+/, '').replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF' .-]/g, '').replace(/\s+/g, ' ').trim();
       if (nome.length < 3) return;
       var ja = existentes[norm(nome)];
       if (ja) {
@@ -696,7 +693,7 @@ var GSCore = (function () {
   A.limparPerfil = function (repo, d, s) {
     exigir(repo, s, 'coordenacao');
     repo.update('Pessoas', d.id, { avatar: '', frase: '', chave: '' });
-    if (repo.all('Fotos').some(function (f) { return f.id === d.id; })) repo.remove('Fotos', d.id);
+    repo.salvarFoto(d.id, '');
     return true;
   };
   A.removerPessoa = function (repo, d, s) {

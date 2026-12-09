@@ -22,6 +22,10 @@
   // URL do App da Web do Apps Script (termina em /exec). Preencha só na versão hospedada fora do Google
   // (ex.: GitHub Pages). Vazio = usa o Apps Script direto ou, fora dele, o modo demonstração.
   window.GS_API_URL = window.GS_API_URL || '/*@@API_URL@@*/';
+  // compatibilidade com Safari/iOS antigos
+  if (!Array.prototype.flatMap) Array.prototype.flatMap = function (f, t) { return [].concat.apply([], this.map(f, t)); };
+  if (!Array.prototype.flat) Array.prototype.flat = function () { return [].concat.apply([], this); };
+  if (window.NodeList && !NodeList.prototype.forEach) NodeList.prototype.forEach = Array.prototype.forEach;
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Montserrat:wght@500;600;700;800;900&display=swap">
@@ -508,13 +512,13 @@ function api(acao, dados) {
     const ses = S.ses ? S.ses.sessao : '';
     if (GAS) {
       google.script.run
-        .withSuccessHandler(r => { let o; try { o = JSON.parse(r); } catch (e) { return ko(new Error('Resposta inválida do servidor.')); } o.ok ? ok(o.dados) : ko(new Error(o.erro)); })
+        .withSuccessHandler(r => { let o; try { o = JSON.parse(r); } catch (e) { return ko(new Error('Resposta inválida do servidor.')); } o.ok ? ok(o.dados) : ko(Object.assign(new Error(o.erro), { ocupado: !!o.ocupado })); })
         .withFailureHandler(e => ko(new Error((e && e.message) || 'Falha de conexão.')))
         .api(acao, JSON.stringify(dados || {}), ses);
     } else if (API_URL) {
       fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao, dados: dados || {}, sessao: ses }), redirect: 'follow' })
         .then(r => r.json())
-        .then(o => o.ok ? ok(o.dados) : ko(new Error(o.erro)))
+        .then(o => o.ok ? ok(o.dados) : ko(Object.assign(new Error(o.erro), { ocupado: !!o.ocupado })))
         .catch(() => ko(new Error('Falha de conexão com o placar.')));
     } else {
       setTimeout(() => {
@@ -526,9 +530,21 @@ function api(acao, dados) {
 }
 let ocup = 0;
 function busy(on) { ocup += on ? 1 : -1; $('#busy').className = ocup > 0 ? 'on' : ''; }
+const espera = ms => new Promise(r => setTimeout(r, ms));
+async function apiInsistente(nome, dados) {
+  // quando o servidor está ocupado, a ação NÃO foi executada: dá para tentar de novo com segurança
+  for (let t = 0; ; t++) {
+    try { return await api(nome, dados); }
+    catch (e) {
+      if (!e.ocupado || t >= 4) throw e;
+      if (t === 0) toast('Muita gente jogando ao mesmo tempo… tentando de novo.');
+      await espera(1500 + t * 1500 + Math.random() * 1000);
+    }
+  }
+}
 async function fazer(nome, dados, okMsg) {
   busy(true);
-  try { const r = await api(nome, dados); if (okMsg) toast(okMsg); return r; }
+  try { const r = await apiInsistente(nome, dados); if (okMsg) toast(okMsg); return r; }
   catch (e) { toast(e.message, 'erro'); if (/Sessão inválida/.test(e.message)) sairSessao(true); throw e; }
   finally { busy(false); }
 }

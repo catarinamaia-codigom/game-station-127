@@ -21,9 +21,23 @@ avs = json.loads(rd('tools/avatars.json'))
 html = (app.replace('/*@@CORE@@*/', core).replace('/*@@DEMO@@*/', demo)
         .replace('/*@@ICONS@@*/', json.dumps(icons, separators=(',', ':')))
         .replace('/*@@AVATARS@@*/', json.dumps(avs, separators=(',', ':'))))
+import subprocess, shutil
+def esbuild_bin():
+    for c in [os.path.join(D, 'node_modules/.bin/esbuild'), shutil.which('esbuild') or '', '/home/claude/og/node_modules/.bin/esbuild']:
+        if c and os.path.exists(c): return c
+    return None
+EB = esbuild_bin()
+def transpilar(js):
+    # deixa o JavaScript compatível com Safari/iOS mais antigos (iOS 11.3+)
+    if not EB: return js
+    r = subprocess.run([EB, '--loader=js', '--target=safari11', '--log-level=error'], input=js.encode('utf-8'), capture_output=True)
+    if r.returncode: raise SystemExit(r.stderr.decode())
+    return r.stdout.decode('utf-8')
+html = re.sub(r'<script>([\s\S]*?)</script>', lambda m: '<script>' + transpilar(m.group(1)) + '</script>', html)
+if not EB: print('aviso: esbuild não encontrado (npm i), JS sem transpilar')
 url = sys.argv[1] if len(sys.argv) > 1 else ''
 if not url:
-    m = re.search(r"GS_API_URL \|\| '([^']*)'", open(os.path.join(D, 'index.html'), encoding='utf-8').read()) if os.path.exists(os.path.join(D, 'index.html')) else None
+    m = re.search(r"GS_API_URL \|\| ['\"](https:[^'\"]*)['\"]", open(os.path.join(D, 'index.html'), encoding='utf-8').read()) if os.path.exists(os.path.join(D, 'index.html')) else None
     url = m.group(1) if m and m.group(1).startswith('https://') else ''
 os.makedirs(os.path.join(D, 'apps-script'), exist_ok=True)
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8').write(html.replace('/*@@API_URL@@*/', url))
