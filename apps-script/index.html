@@ -1,0 +1,2329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Station 127</title>
+<meta name="claude:search" content="Placar ao vivo de um arcade acadêmico com nove estações de jogos. Jogadores entram com o nome, entram em filas e acompanham o horário previsto; representantes com token iniciam, finalizam e computam partidas; a coordenação configura jogos, pontuação, grupos e tokens. Visual retrô de fliperama em preto, verde-limão e rosa, com ranking animado, top 3, top 10 e placar por grupo.">
+<script>
+  // URL do App da Web do Apps Script (termina em /exec). Preencha só na versão hospedada fora do Google
+  // (ex.: GitHub Pages). Vazio = usa o Apps Script direto ou, fora dele, o modo demonstração.
+  window.GS_API_URL = window.GS_API_URL || '';
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Montserrat:wght@500;600;700;800;900&display=swap">
+<style>
+/* VOICE: fliperama de festa da turma — alegre, barulhento, mas legível no celular
+   IDEA: o próprio gabinete de arcade da Game Station 127 (marca, ticket e placas das estações)
+   PICTURE: placar/contagem regressiva em pixel art, ícones das estações desenhados em pixel
+   COLOUR+TYPE: preto chapado, verde-limão #8CF53C, rosa #FF1F7A, branco · Press Start 2P / Silkscreen / Montserrat
+   LAYOUT: coluna única no celular, grades no tablet/TV; navegação fixa embaixo */
+:root{--bg:#000;--s1:#070707;--s2:#101010;--s3:#1a1a1a;--g:#8CF53C;--gd:#3f7a17;--p:#FF1F7A;--pd:#8e0f43;--w:#fff;--mu:#a6a6a6;--px:'Press Start 2P',ui-monospace,monospace;--sk:'Silkscreen',ui-monospace,monospace;--tx:'Montserrat',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#000;color:#fff;font:16px/1.5 var(--tx);overflow-x:clip;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px);z-index:90}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--sk);font-weight:700;line-height:1.1;margin:0 0 .45em}
+h2{font-size:clamp(20px,4.4vw,28px);color:var(--g)}
+h3{font-size:18px}
+p{margin:.3em 0 .8em}
+.wrap{max-width:1180px;margin:0 auto;padding:14px max(4vw,14px) 24px}
+.px{font-family:var(--px)}.mut{color:var(--mu)}.sm{font-size:14px}
+.ic{display:inline-block;vertical-align:middle;image-rendering:pixelated;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#demo{background:var(--p);color:#fff;font:700 13px/1.35 var(--tx);padding:8px max(4vw,14px);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;text-align:center}
+#demo b{font-family:var(--sk)}#demo button{background:#000;color:#fff;border:0;padding:4px 10px;font:700 12px var(--sk);cursor:pointer}
+#topo{position:sticky;top:0;z-index:40;background:rgba(0,0,0,.92);backdrop-filter:blur(4px);border-bottom:2px solid var(--g)}
+#topo .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;padding-bottom:8px}
+#topo .st{font:700 12px/1.2 var(--sk);color:var(--mu);text-align:right;display:flex;align-items:center;gap:8px}
+#topo .dot{width:9px;height:9px;background:var(--g);display:inline-block;animation:blink 1.2s steps(2) infinite}
+#topo .dot.off{background:var(--p)}
+@keyframes blink{50%{opacity:.15}}
+.logo{--s:10px;display:inline-flex;align-items:center;gap:calc(var(--s)*1.1);background:none;border:0;padding:0;cursor:pointer;color:#fff}
+.logo .lt{display:grid;justify-items:center;gap:calc(var(--s)*.45)}
+.logo .bar{display:block;width:100%;height:calc(var(--s)*.55)}
+.logo .bar.g{background:var(--g)}.logo .bar.p{background:var(--p)}
+.logo .t{font-family:var(--px);line-height:1;letter-spacing:.02em;white-space:nowrap}
+.logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
+</style>
+<div id="demo" hidden></div>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div></div></header>
+
+<style>
+.cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
+.cx>.in{border:2px solid var(--g);background:var(--s1);padding:clamp(14px,3vw,22px);height:100%}
+.cx.pk{--c:var(--g)}.cx.pk>.in{border-color:var(--p)}
+.cx.hot>.in{border-color:var(--p);background:#1a0610}
+section{margin:0 0 26px}
+.btn{appearance:none;border:0;cursor:pointer;font:700 16px/1.15 var(--sk);text-transform:uppercase;background:var(--g);color:#000;padding:11px 16px;min-height:46px;box-shadow:4px 4px 0 var(--p);transition:transform .06s,box-shadow .06s;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--p)}
+.btn:focus-visible,.lnk:focus-visible,#nav button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn.pk{background:var(--p);color:#fff;box-shadow:4px 4px 0 var(--g)}
+.btn.w{background:#fff;color:#000}
+.btn.gh{background:transparent;color:var(--g);border:2px solid var(--g);box-shadow:none}
+.btn.gh.pk{color:var(--p);border-color:var(--p)}
+.btn.sm{min-height:38px;padding:6px 11px;font-size:13px;box-shadow:3px 3px 0 var(--p)}
+.btn.sm.gh{box-shadow:none}
+.btn.full{width:100%}
+.btn[disabled]{opacity:.35;pointer-events:none}
+.btn.mega{font:400 clamp(17px,4.6vw,30px)/1.35 var(--px);padding:24px 16px;width:100%;box-shadow:6px 6px 0 var(--g)}
+.btn.mega.pk{box-shadow:6px 6px 0 var(--g)}
+.btn.mega:not(.pk){box-shadow:6px 6px 0 var(--p)}
+.pulse{animation:pulse 1s steps(2) infinite}
+@keyframes pulse{50%{filter:brightness(1.3);transform:scale(1.015)}}
+.lnk{background:none;border:0;padding:0;color:var(--g);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.row.c{justify-content:center}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.g3{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+input,select,textarea{font-family:var(--tx);font-weight:600;text-transform:none;letter-spacing:0;background:#000;border:2px solid #3b3b3b;padding:10px 12px;font-size:16px;width:100%;border-radius:0;outline:none;color:#fff}
+textarea{min-height:110px;resize:vertical;font-family:var(--tx)}
+input:focus,select:focus,textarea:focus{border-color:var(--g)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--g)}
+label.f{display:grid;gap:5px;font:700 13px/1.2 var(--sk);color:var(--mu);text-transform:uppercase}
+label.ck{display:flex;gap:10px;align-items:center;font-weight:600}
+.fg{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.chip{display:inline-flex;align-items:center;gap:5px;font:700 12px/1 var(--sk);padding:5px 7px;border:1px solid currentColor;color:var(--g);text-transform:uppercase;white-space:nowrap}
+.chip.pk{color:var(--p)}.chip.w{color:#fff}.chip.mu{color:var(--mu)}
+.chip.fill{background:var(--g);color:#000;border-color:var(--g)}.chip.fill.pk{background:var(--p);color:#fff;border-color:var(--p)}
+.hrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 14px}
+.aviso{border-left:6px solid var(--p);background:#1a0610;padding:10px 14px;font-weight:600}
+.vazio{border:2px dashed #333;padding:18px;text-align:center;color:var(--mu)}
+.lbl{font:700 12px/1 var(--sk);color:var(--p);letter-spacing:.06em}
+</style>
+<main class="wrap" id="app"><p class="px" style="text-align:center;margin-top:30vh;color:var(--g)">CARREGANDO…</p></main>
+
+<style>
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:45;background:#000;border-top:2px solid var(--g);display:flex;justify-content:center;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+#nav button{flex:1 1 0;max-width:150px;background:none;border:0;color:var(--mu);display:grid;justify-items:center;gap:4px;padding:6px 2px;font:700 11px/1 var(--sk);cursor:pointer;min-height:52px}
+#nav button.on{color:var(--g);background:var(--s3)}
+#nav button.on span{color:var(--g)}
+#nav button:not(.on) .ic{filter:grayscale(1) brightness(.75)}
+#modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px}
+#modal[hidden]{display:none}
+#modal .mbg{position:absolute;inset:0;background:rgba(0,0,0,.82)}
+#modal .mbox{position:relative;width:min(560px,100%);max-height:88vh;overflow:auto}
+#modal .mbox .in{background:#000}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:85;display:grid;gap:8px;width:min(92vw,480px);pointer-events:none}
+#toast div{background:var(--g);color:#000;font:700 15px/1.3 var(--tx);padding:12px 14px;box-shadow:4px 4px 0 var(--p);animation:tin .2s steps(3)}
+#toast div.erro{background:var(--p);color:#fff;box-shadow:4px 4px 0 #fff}
+@keyframes tin{from{transform:translateY(12px);opacity:0}}
+#busy{position:fixed;top:0;left:0;height:4px;width:0;background:var(--p);z-index:95;transition:width .3s}
+#busy.on{width:80%;transition:width 6s cubic-bezier(.1,.7,.2,1)}
+</style>
+<nav id="nav"></nav>
+<div id="modal" hidden></div>
+<div id="toast"></div>
+<div id="busy"></div>
+
+<style>
+/* ---- login / hero ---- */
+.hero{display:grid;justify-items:center;text-align:center;gap:12px;padding:18px 0 6px}
+.hero .sub{font:700 clamp(15px,3.5vw,20px)/1.2 var(--tx);color:var(--g);letter-spacing:.04em;text-transform:uppercase;margin:0}
+.cd{display:grid;justify-items:center;gap:8px;border:2px solid var(--g);padding:14px 12px;width:min(100%,640px);background:var(--s1);text-align:center}
+.cd .cdl{font:700 clamp(13px,3vw,16px)/1.2 var(--sk);color:var(--p)}
+.cd .cdd{font-size:clamp(24px,7.4vw,52px);line-height:1.1;color:#fff;text-shadow:4px 4px 0 var(--pd);white-space:nowrap}
+.cd .cds{font:600 14px/1.2 var(--tx);color:var(--mu)}
+.cd.mini{width:auto;padding:8px 12px;gap:4px}.cd.mini .cdd{font-size:clamp(15px,3.4vw,22px);text-shadow:2px 2px 0 var(--pd)}.cd.mini .cds{display:none}.cd.mini .cdl{font-size:12px}
+.cd.over .cdd{color:var(--p)}
+.sug{display:grid;gap:8px;margin-top:12px}
+.sug button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--s2);border:2px solid #2a2a2a;padding:10px 12px;cursor:pointer;min-height:52px}
+.sug button:hover,.sug button:focus-visible{border-color:var(--g);outline:none}
+.sug b{font-weight:800;font-size:17px;display:block}.sug small{color:var(--mu);font-size:13px}
+.sug mark{background:none;color:var(--g)}
+.pe{text-align:center;color:var(--mu);font-size:14px;margin-top:20px}
+</style>
+
+<style>
+/* ---- jogador ---- */
+.pl{display:flex;gap:14px;align-items:center}
+.pl .nm{color:#fff;font-size:clamp(20px,5vw,30px);margin:4px 0 2px}
+.pl>div{flex:1}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.stats div{background:#000;border:2px solid #262626;padding:10px 6px;text-align:center;display:grid;gap:6px}
+.stats b{font-size:clamp(18px,5vw,28px);color:var(--g);font-weight:400}
+.stats span{font:700 11px/1 var(--sk);color:var(--mu)}
+.mf{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.mf .tx{flex:1 1 220px}
+.mf .big{font:400 clamp(14px,3.6vw,18px)/1.4 var(--px);color:var(--g)}
+.cx.hot .mf .big{color:var(--p)}
+.est .sth{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.est .stn{font:700 12px/1 var(--sk);color:var(--p)}
+.est h3{margin:4px 0 0;font-size:19px}
+.est .jg{font-weight:800;font-size:17px;margin:4px 0 8px}
+.est .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.est .fl{font-size:14px;color:var(--mu);margin-bottom:12px;min-height:42px}
+.est .fl b{color:#fff}
+.est .in{display:flex;flex-direction:column}
+.est .btn{margin-top:auto}
+.hist{display:grid;gap:6px}
+.hist div{display:flex;gap:10px;align-items:baseline;border-bottom:1px solid #222;padding:6px 0;font-size:14px}
+.hist b{font-family:var(--px);color:var(--g);font-weight:400;min-width:56px}
+.hist span{flex:1}.hist time{color:var(--mu);font-size:12px}
+</style>
+
+<style>
+/* ---- ranking ---- */
+.rkh{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.rkh h1{font-family:var(--px);font-weight:400;font-size:clamp(20px,5vw,36px);margin:0;color:#fff;text-shadow:4px 4px 0 var(--p)}
+.tk{overflow:hidden;background:var(--p);color:#fff;border-block:3px solid #000;outline:2px solid var(--p);margin:0 0 22px}
+.tk .tkt{display:flex;width:max-content;animation:tk var(--d,60s) linear infinite}
+.tk span{display:inline-flex;align-items:center;gap:8px;padding:10px 26px;font:800 15px/1.2 var(--tx);white-space:nowrap;text-transform:uppercase}
+.tk span .ic{filter:drop-shadow(1px 1px 0 #000)}
+@keyframes tk{to{transform:translateX(-50%)}}
+.rkg{display:grid;gap:22px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+@media(max-width:900px){.rkg{grid-template-columns:minmax(0,1fr)}}
+.pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin-bottom:18px}
+.pd{display:grid;justify-items:center;text-align:center;gap:6px}
+.pd .nm{font-weight:800;font-size:clamp(13px,2.8vw,17px);line-height:1.2;overflow-wrap:anywhere}
+.pd .pt{font:400 clamp(14px,3.4vw,22px)/1 var(--px);color:var(--g)}
+.pd .bs{width:100%;display:grid;place-items:center;font:400 clamp(26px,7vw,46px)/1 var(--px);color:#000;padding:10px 0}
+.pd.p1 .bs{background:var(--g);height:clamp(110px,22vw,170px);box-shadow:inset -6px -6px 0 var(--gd)}
+.pd.p2 .bs{background:#fff;height:clamp(80px,16vw,125px);box-shadow:inset -6px -6px 0 #bdbdbd}
+.pd.p3 .bs{background:var(--p);color:#fff;height:clamp(60px,12vw,95px);box-shadow:inset -6px -6px 0 var(--pd)}
+.crown{animation:bob 1s steps(2) infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.lst{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rr{display:grid;grid-template-columns:44px 50px minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--s2);border:2px solid #222;padding:8px 10px;animation:entra .35s steps(4) both}
+.rr.me{border-color:var(--p)}
+@keyframes entra{from{transform:translateX(-14px);opacity:0}}
+.rr .pos{font:400 15px var(--px);color:var(--mu);text-align:center}
+.rr .nm{font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.rr .nm small{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.rr .pts{font:400 clamp(13px,3vw,18px) var(--px);color:var(--g);text-align:right;white-space:nowrap}
+.sx{font:400 13px/1 var(--px);display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+.sx.up{color:var(--g);animation:sobe 1.2s steps(2) infinite}.sx.dn{color:var(--p)}.sx.eq{color:#555}.sx.nv{color:#000;background:#fff;padding:3px 4px}
+@keyframes sobe{50%{transform:translateY(-3px)}}
+.voa{animation:voa .7s steps(3) infinite}
+@keyframes voa{33%{transform:translate(1px,-2px)}66%{transform:translate(-1px,-1px)}}
+.bate{animation:bate .9s steps(2) infinite}
+@keyframes bate{50%{transform:scale(1.18)}}
+.gbx{display:grid;gap:10px}
+.gb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center}
+.gb .gn{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px}
+.gb .bar{grid-column:1/-1;height:16px;background:#151515;border:1px solid #2a2a2a;position:relative;overflow:hidden}
+.gb .bar i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--g) 0 10px,var(--gd) 10px 12px);transition:width .8s steps(8)}
+.gb:first-child .bar i{background:repeating-linear-gradient(90deg,var(--p) 0 10px,var(--pd) 10px 12px)}
+.gb b{font:400 14px var(--px);color:var(--g)}
+.feed{display:grid;gap:4px;font-size:14px}
+.feed div{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid #1d1d1d}
+.feed b{color:var(--g);font-family:var(--px);font-weight:400;font-size:12px;min-width:44px}
+.feed span{flex:1}.feed time{color:var(--mu);font-size:12px}
+details.dd>summary{cursor:pointer;font:700 15px var(--sk);color:var(--g);list-style:none;padding:12px 0}
+details.dd>summary::before{content:'► '}details.dd[open]>summary::before{content:'▼ '}
+.alerta{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:70;background:#000;border:3px solid var(--g);box-shadow:6px 6px 0 var(--p);padding:14px 18px;font:400 clamp(12px,3vw,16px)/1.5 var(--px);text-align:center;width:min(92vw,560px);animation:tin .3s steps(3)}
+</style>
+
+<style>
+/* ---- regras ---- */
+.rg{display:grid;gap:14px}
+.rg details{background:var(--s1);border:2px solid #262626}
+.rg details[open]{border-color:var(--g)}
+.rg summary{display:flex;gap:12px;align-items:center;padding:12px 14px;cursor:pointer;list-style:none}
+.rg summary::-webkit-details-marker{display:none}
+.rg summary .t{flex:1}.rg summary b{display:block;font:700 18px/1.15 var(--sk)}.rg summary small{color:var(--mu);font-weight:600}
+.rg .bd{padding:0 16px 16px}
+.rg .bd ul{margin:6px 0 12px;padding-left:20px}
+.rg .txt{white-space:pre-wrap;background:#000;border-left:4px solid var(--p);padding:10px 12px}
+</style>
+
+<style>
+/* ---- estação (representante) ---- */
+.sel{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;scroll-snap-type:x mandatory}
+.sel button{flex:none;scroll-snap-align:start;display:grid;justify-items:center;gap:4px;background:var(--s2);border:2px solid #2a2a2a;padding:8px 10px;cursor:pointer;font:700 11px var(--sk);color:var(--mu);min-width:70px}
+.sel button.on{border-color:var(--g);color:var(--g)}
+.sel button .live{width:8px;height:8px;background:var(--p);animation:blink 1s steps(2) infinite}
+.eh{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.eh h1{font:400 clamp(18px,4.6vw,30px)/1.2 var(--px);margin:0}
+.eh .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.eg{display:grid;gap:18px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:860px){.eg{grid-template-columns:minmax(0,1fr)}}
+.un{display:grid;gap:10px}
+.u{border:2px solid #2c2c2c;background:#000;padding:10px 12px}
+.u.alvo{border-color:var(--g)}
+.u .uh{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.u .uh input{font-weight:800;padding:6px 8px;font-size:15px}
+.mb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mb span{display:inline-flex;align-items:center;gap:6px;background:var(--s3);padding:6px 6px 6px 10px;font-weight:700;font-size:14px}
+.mb button{background:#000;border:0;color:var(--p);width:28px;height:28px;cursor:pointer;font:700 14px var(--px)}
+.sc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.sc .v{font:400 clamp(20px,5vw,30px) var(--px);color:var(--g);min-width:70px;text-align:center}
+.sc button{min-width:52px}
+.pick{display:grid;gap:8px}
+.pick button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#000;border:2px solid #333;padding:12px;cursor:pointer;font-weight:700;min-height:54px;color:#fff}
+.pick button.on{border-color:var(--g);background:#0d1a06}
+.pick button .chip{flex:none}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{font:700 12px var(--sk);color:var(--mu);text-align:left;padding:6px;border-bottom:2px solid #333}
+.tbl td{padding:8px 6px;border-bottom:1px solid #222}
+.tbl td.n{text-align:right;font-family:var(--px);color:var(--g);white-space:nowrap}
+.tm{font:400 clamp(22px,6vw,40px)/1 var(--px);color:#fff;text-shadow:3px 3px 0 var(--p)}
+.fq{display:grid;gap:6px}
+.fq .q{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--s2);padding:8px 10px;border:2px solid #222}
+.fq .q.in-m{border-color:var(--gd);opacity:.6}
+.fq .q .n{font:400 13px var(--px);color:var(--p)}
+.fq .q b{font-weight:800;display:block;line-height:1.2}.fq .q small{color:var(--mu)}
+.fq .q .acts{display:flex;gap:6px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #222}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mu);font:700 11px var(--sk)}.stack td:empty{display:none}.tbl td.n{text-align:start}}
+</style>
+
+<style>
+/* ---- configurações ---- */
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;padding-bottom:4px}
+.tabs button{flex:none;background:#000;border:2px solid #333;color:var(--mu);padding:10px 14px;font:700 13px var(--sk);cursor:pointer;min-height:44px}
+.tabs button.on{border-color:var(--p);color:#fff;background:#1a0610}
+.ed{background:var(--s1);border:2px solid #262626;margin-bottom:10px}
+.ed[open]{border-color:var(--g)}
+.ed>summary{display:flex;gap:12px;align-items:center;padding:12px 14px;cursor:pointer;list-style:none}
+.ed>summary::-webkit-details-marker{display:none}
+.ed>summary .t{flex:1}.ed>summary b{display:block;font:700 17px/1.2 var(--sk)}.ed>summary small{color:var(--mu)}
+.ed form,.ed .bd{padding:0 14px 16px;display:grid;gap:14px}
+.prev{background:#000;border-left:4px solid var(--g);padding:10px 12px;font-size:14px}
+.prev ul{margin:4px 0 0;padding-left:18px}
+.tok{font:400 clamp(14px,3.4vw,18px) var(--px);color:var(--g);letter-spacing:.05em;user-select:all}
+.st-novo{color:var(--g)}.st-ativado{color:#fff}.st-revogado{color:var(--p);text-decoration:line-through}
+.pr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #1f1f1f}
+@media(max-width:700px){.pr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pr input{grid-column:1/-1}}
+.pr input,.pr select{padding:8px;font-size:15px}
+.anul{opacity:.4;text-decoration:line-through}
+</style>
+
+<style>
+/* ---- tela de arcade (fim de partida) ---- */
+#arcade{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;overflow:hidden;text-align:center}
+#arcade canvas{position:absolute;inset:0;width:100%;height:100%}
+#arcade .ac{position:relative;display:grid;justify-items:center;gap:16px;padding:20px;width:min(94vw,760px)}
+#arcade .go{font:400 clamp(30px,9vw,72px)/1.1 var(--px);color:var(--p);text-shadow:5px 5px 0 #fff;animation:zoom .5s steps(5) both}
+#arcade .pb{font:400 clamp(18px,5vw,36px)/1.3 var(--px);color:var(--g);animation:zoom .5s steps(5) .9s both}
+#arcade .wn{font:800 clamp(22px,5.6vw,40px)/1.15 var(--tx);color:#fff;animation:zoom .5s steps(5) 1.2s both}
+#arcade .ls{display:grid;gap:6px;width:100%;max-height:34vh;overflow:auto;animation:zoom .4s steps(4) 1.6s both}
+#arcade .ls div{display:flex;justify-content:space-between;gap:10px;background:var(--s2);padding:8px 12px;font-weight:700}
+#arcade .ls b{font-family:var(--px);color:var(--g);font-weight:400}
+#arcade .ic-big{animation:bob .6s steps(2) infinite}
+#arcade .coin{font:400 12px var(--px);color:var(--mu);animation:blink 1s steps(2) infinite}
+@keyframes zoom{from{transform:scale(.2);opacity:0}}
+</style>
+
+<style>
+/* ---- avatares, perfil, rodadas ---- */
+.avt{display:inline-grid;place-items:center;flex:none;background:#151515;border:2px solid #333;object-fit:cover;image-rendering:auto;vertical-align:middle}
+img.avt{background:#000}
+.avt.fig .ic{image-rendering:pixelated}
+.avb{background:none;border:0;padding:0;cursor:pointer}
+.fr{font-style:italic;font-weight:600;color:var(--g);font-size:14px;line-height:1.3;margin-top:4px;overflow-wrap:anywhere}
+.pd .fr{font-size:clamp(11px,2.4vw,13px);max-width:100%}
+.pd .avt{border-color:var(--g)}.pd.p1 .avt{border-color:var(--g);box-shadow:4px 4px 0 var(--p)}
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.figs button,.figs .up{aspect-ratio:1;display:grid;place-items:center;background:#0c0c0c;border:2px solid #2a2a2a;cursor:pointer;padding:6px}
+.figs button.on,.figs .up.on{border-color:var(--g);background:#0d1a06;box-shadow:3px 3px 0 var(--p)}
+.figs .up{gap:2px;color:var(--g)}.figs .up small{font:700 10px var(--sk)}.figs .up img{width:54px;height:54px;object-fit:cover}
+.figs .up .px{font-size:22px}
+.rkg{grid-template-columns:minmax(0,2fr) minmax(0,1fr)!important}
+@media(max-width:900px){.rkg{grid-template-columns:minmax(0,1fr)!important}}
+.side{align-self:start;position:sticky;top:70px}
+.sscroll{max-height:calc(100vh - 190px);overflow-y:auto;display:grid;gap:8px;padding-right:4px;scrollbar-color:var(--p) #111}
+@media(max-width:900px){.side{position:static}.sscroll{max-height:70vh}}
+.rd{background:#000;border:2px solid #262626;padding:10px;display:grid;gap:4px}
+.rd.live{border-color:var(--p);background:#1a0610}
+.rd b{display:flex;gap:6px;align-items:center;font-weight:800;font-size:15px}
+.rd small{color:var(--mu);font-weight:600}
+.rdh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rd .hr{font-size:15px;color:var(--g)}
+.tmm{font:400 13px var(--px);color:#fff}
+.pns{display:flex;flex-wrap:wrap;gap:4px}
+.pn{display:inline-flex;align-items:center;gap:5px;background:var(--s3);padding:2px 7px 2px 2px;font-size:13px;font-weight:700}
+.pn .avt{border-width:1px}
+.rr{grid-template-columns:40px 46px 38px minmax(0,1fr) auto auto!important}
+@media(max-width:520px){.rr{grid-template-columns:28px 40px 34px minmax(0,1fr) auto!important}.rr>span[title]{display:none}}
+.rgp{display:grid;gap:6px;border-left:4px solid #333;padding-left:8px;margin-bottom:8px}
+.rgp.nx{border-color:var(--g)}.rgp.atr{border-color:var(--p)}
+.rgp .rdh b{font:700 14px var(--sk)}
+.fq .q{grid-template-columns:34px minmax(0,1fr) auto!important}
+.mb span{padding:4px 4px 4px 4px!important}
+#modal select option:disabled{color:#666}
+</style>
+<style>
+/* ---- ranking fixo para projeção (telas largas) ---- */
+.rkv{display:flex;flex-direction:column}
+.pdl{display:flex;gap:8px;align-items:center;justify-content:center}
+.rkb{display:grid;gap:18px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+@media(max-width:700px){.rkb{grid-template-columns:minmax(0,1fr)}}
+body.rkfix{padding-bottom:0;overflow:hidden}
+body.rkfix #app{height:var(--alt,100vh);overflow:hidden;padding-top:10px;padding-bottom:8px;max-width:1800px}
+body.rkfix .rkv{height:100%}
+body.rkfix .rkh{margin-bottom:8px}
+body.rkfix .tk{margin-bottom:12px}
+body.rkfix .rkg{flex:1;min-height:0;height:100%;gap:18px}
+body.rkfix .rkl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;gap:12px 18px}
+body.rkfix .spod{grid-column:1;grid-row:1}
+body.rkfix .rkl section{margin:0}
+body.rkfix .nofix{display:none}
+body.rkfix .rkb{display:contents}
+body.rkfix .rkb>section:first-child{grid-column:2;grid-row:1/3;min-height:0;overflow:hidden}
+body.rkfix .sgr{grid-column:1;grid-row:2;min-height:0;overflow:hidden}
+body.rkfix .rkb>section{min-height:0;overflow:hidden}
+body.rkfix h2{font-size:clamp(16px,1.6vw,24px);margin-bottom:.35em}
+body.rkfix .pod{margin-bottom:0;gap:14px}
+body.rkfix .pd{gap:3px}
+body.rkfix .pd .avt{width:clamp(40px,6.5vh,76px)!important;height:clamp(40px,6.5vh,76px)!important}
+body.rkfix .pd.p1 .avt{width:clamp(48px,8vh,92px)!important;height:clamp(48px,8vh,92px)!important}
+body.rkfix .pd .fr{font-size:clamp(11px,1.5vh,15px)}
+body.rkfix .pd .nm{font-size:clamp(13px,1.9vh,20px)}
+body.rkfix .pd.p1 .bs{height:clamp(50px,10vh,120px)}body.rkfix .pd.p2 .bs{height:clamp(38px,7vh,90px)}body.rkfix .pd.p3 .bs{height:clamp(28px,5vh,70px)}
+body.rkfix .pd .bs{font-size:clamp(20px,4vh,44px);padding:4px 0}
+body.rkfix .lst{gap:4px}
+body.rkfix .rr{padding:clamp(3px,.6vh,8px) 10px;animation:none}
+body.rkfix .rr .nm{font-size:clamp(14px,1.8vh,19px)}
+body.rkfix .rr .avt{width:clamp(26px,3.6vh,40px)!important;height:clamp(26px,3.6vh,40px)!important}
+body.rkfix .sgr .in{padding:12px 14px}
+body.rkfix .gbx{gap:clamp(3px,.6vh,9px)}
+body.rkfix .gb .bar{height:clamp(7px,1vh,14px)}
+body.rkfix .gb .gn{font-size:clamp(13px,1.6vh,17px)}
+body.rkfix .side{position:static;height:100%;min-height:0;display:flex}
+body.rkfix .side>.in{display:flex;flex-direction:column;min-height:0;width:100%}
+body.rkfix .sscroll{flex:1;min-height:0;max-height:none}
+body.rkfix .rd b{font-size:clamp(14px,1.7vh,18px)}
+body.rkfix .pd.p1 .bs{height:clamp(40px,7vh,90px)}body.rkfix .pd.p2 .bs{height:clamp(30px,5vh,66px)}body.rkfix .pd.p3 .bs{height:clamp(24px,3.6vh,50px)}
+body.rkfix .pd .crown{height:clamp(18px,3vh,36px);width:auto}
+body.rkfix .rr .nm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+body.rkfix .rr .nm small{margin-top:0}
+body.rkfix .rr .chip{font-size:10px;padding:3px 5px}
+body.rkfix .gb{grid-template-columns:minmax(0,1fr) minmax(0,42%) 44px;gap:10px}
+body.rkfix .gb .gn{order:1}body.rkfix .gb .bar{grid-column:auto;order:2}
+body.rkfix .gb b{order:3;text-align:right}
+body.telao #topo,body.telao #nav,body.telao #demo{display:none}
+body.telao .tvb{opacity:.35}
+</style>
+<script>// =====================================================================
+//  GAME STATION 127 — NÚCLEO DE REGRAS
+//  Este mesmo código roda no servidor (Apps Script) e no navegador
+//  (modo demonstração + prévias). Não edite só de um lado.
+// =====================================================================
+var GSCore = (function () {
+  'use strict';
+
+  var TABELAS = {
+    Pessoas:  ['id', 'nome', 'grupoId', 'tipo', 'criadoEm', 'avatar', 'frase', 'chave'],
+    Grupos:   ['id', 'nome', 'icone', 'ordem'],
+    Estacoes: ['id', 'numero', 'disciplina', 'grupoId', 'nomeJogo', 'icone', 'modo', 'sistema', 'paramsJson', 'regras', 'tempoMedio', 'capacidade', 'ativo'],
+    Fila:     ['id', 'estacaoId', 'pessoaId', 'status', 'entrouEm', 'por', 'rodada'],
+    Partidas: ['id', 'estacaoId', 'status', 'dadosJson', 'criadaEm', 'iniciadaEm', 'finalizadaEm', 'sessao'],
+    Pontos:   ['id', 'ts', 'pessoaId', 'grupoId', 'pontos', 'estacaoId', 'partidaId', 'motivo', 'sessao', 'anulado'],
+    Tokens:   ['id', 'token', 'rotulo', 'papel', 'estacaoId', 'status', 'criadoEm', 'ativadoEm', 'sessao', 'dispositivo'],
+    Fotos:    ['id', 'dados', 'ts']
+  };
+  var NUMERICAS = { criadoEm: 1, ordem: 1, numero: 1, tempoMedio: 1, capacidade: 1, ativo: 1, entrouEm: 1, criadaEm: 1, iniciadaEm: 1, finalizadaEm: 1, ts: 1, pontos: 1, anulado: 1, ativadoEm: 1, rodada: 1 };
+
+  var CONFIG_PADRAO = {
+    nomeEvento: 'Game Station 127',
+    subtitulo: 'Seminário Integrador',
+    inicio: '', fim: '', inicioMs: 0, fimMs: 0,
+    atualizacaoSeg: 30,
+    rankingSeg: 30,
+    somIntervaloMin: 10,
+    janelaMovimentoMin: 15,
+    maxFilasPorJogador: 2,
+    avisoMinutos: 5,
+    autoCadastro: true,
+    filaAntesDoInicio: false,
+    rixaDiferenca: 2,
+    rodadasAbertas: 12,
+    tempoAutomatico: true,
+    mediaAposPartidas: 2
+  };
+
+  var PARAMS_PADRAO = {
+    vitoria: 10, derrota: 2, empate: 5,
+    tabela: [10, 6, 4], demais: 2,
+    maiorVence: true, conversao: 'colocacao',
+    multiplicador: 1, teto: 20
+  };
+
+  var SISTEMAS = {
+    vitoria:   'Vitória / derrota',
+    colocacao: 'Colocação (pódio)',
+    internos:  'Pontos internos na partida'
+  };
+
+  // ---------------------------------------------------------------- util
+  function norm(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+  function erro(msg) { throw new Error(msg); }
+  function porId(lista) { var m = {}; lista.forEach(function (x) { m[x.id] = x; }); return m; }
+  function cfgDe(repo) {
+    var c = repo.getConfig() || {}, out = {};
+    Object.keys(CONFIG_PADRAO).forEach(function (k) { out[k] = (c[k] === undefined || c[k] === '') ? CONFIG_PADRAO[k] : c[k]; });
+    return out;
+  }
+  function paramsDe(est) {
+    var p = {}, src = est && est.params ? est.params : {};
+    Object.keys(PARAMS_PADRAO).forEach(function (k) { p[k] = src[k] === undefined || src[k] === '' ? PARAMS_PADRAO[k] : src[k]; });
+    if (!Array.isArray(p.tabela)) p.tabela = String(p.tabela).split(/[,; ]+/).map(Number).filter(isFinite);
+    ['vitoria', 'derrota', 'empate', 'demais', 'multiplicador', 'teto'].forEach(function (k) { p[k] = num(p[k]); });
+    p.maiorVence = p.maiorVence !== false && p.maiorVence !== 'false';
+    return p;
+  }
+  function estacaoPub(e) {
+    return {
+      id: e.id, numero: num(e.numero), disciplina: e.disciplina, grupoId: e.grupoId, nomeJogo: e.nomeJogo,
+      icone: e.icone, modo: e.modo || 'individual', sistema: e.sistema || 'vitoria', params: paramsDe({ params: e.params }),
+      regras: e.regras || '', tempoMedio: num(e.tempoMedio, 10) || 10, capacidade: num(e.capacidade, 2) || 2,
+      ativo: num(e.ativo, 1) ? 1 : 0
+    };
+  }
+
+  // ------------------------------------------------------- pontuação
+  function unidades(dados) {
+    if (dados.modo === 'equipe') {
+      return (dados.equipes || []).map(function (e, i) { return { idx: i, nome: e.nome || ('Equipe ' + (i + 1)), membros: e.membros || [] }; });
+    }
+    return (dados.jogadores || []).map(function (pid, i) { return { idx: i, nome: null, membros: [pid] }; });
+  }
+
+  // grupos de empate a partir de uma ordem [[idx..],[idx..]]
+  function porPlacar(U, placar, maiorVence) {
+    var arr = U.map(function (u) { return { idx: u.idx, s: num(placar && placar[u.idx]) }; });
+    arr.sort(function (a, b) { return maiorVence ? b.s - a.s : a.s - b.s; });
+    var grupos = [];
+    arr.forEach(function (x) {
+      var g = grupos[grupos.length - 1];
+      if (g && g.s === x.s) g.idx.push(x.idx); else grupos.push({ s: x.s, idx: [x.idx] });
+    });
+    return grupos.map(function (g) { return g.idx; });
+  }
+
+  // devolve [{pessoaId, pontos, rotulo, unidade, unidadeIdx, colocacao}]
+  function distribuir(est, dados, resultado) {
+    var P = paramsDe(est);
+    var U = unidades(dados);
+    var res = {}; // idx -> {pontos, rotulo, colocacao}
+    resultado = resultado || {};
+    var sis = est.sistema || 'vitoria';
+
+    function porColocacao(grupos) {
+      var pos = 1;
+      grupos.forEach(function (g) {
+        var pts = P.tabela[pos - 1] !== undefined ? num(P.tabela[pos - 1]) : P.demais;
+        g.forEach(function (i) { res[i] = { pontos: pts, colocacao: pos, rotulo: pos + 'º lugar' }; });
+        pos += g.length;
+      });
+    }
+    function porVitoria(vencedores, empate) {
+      U.forEach(function (u) {
+        if (empate) res[u.idx] = { pontos: P.empate, rotulo: 'Empate', colocacao: 1 };
+        else if (vencedores.indexOf(u.idx) >= 0) res[u.idx] = { pontos: P.vitoria, rotulo: 'Vitória', colocacao: 1 };
+        else res[u.idx] = { pontos: P.derrota, rotulo: 'Participação', colocacao: 2 };
+      });
+    }
+
+    if (sis === 'vitoria') {
+      porVitoria((resultado.vencedores || []).map(Number), !!resultado.empate);
+    } else if (sis === 'colocacao') {
+      var ordem = (resultado.ordem || []).map(Number);
+      var grupos = ordem.map(function (i) { return [i]; });
+      U.forEach(function (u) { if (ordem.indexOf(u.idx) < 0) grupos.push([u.idx]); });
+      var pos = 1;
+      grupos.forEach(function (g, gi) {
+        var dentro = gi < ordem.length;
+        g.forEach(function (i) {
+          var pts = dentro && P.tabela[pos - 1] !== undefined ? num(P.tabela[pos - 1]) : P.demais;
+          res[i] = { pontos: pts, colocacao: dentro ? pos : null, rotulo: dentro ? pos + 'º lugar' : 'Participação' };
+        });
+        pos += g.length;
+      });
+    } else { // internos
+      var gp = porPlacar(U, resultado.placar, P.maiorVence);
+      if (P.conversao === 'direto') {
+        U.forEach(function (u) {
+          var v = Math.round(num(resultado.placar && resultado.placar[u.idx]) * P.multiplicador);
+          if (P.teto > 0) v = Math.min(v, P.teto);
+          v = Math.max(0, v);
+          res[u.idx] = { pontos: v, rotulo: num(resultado.placar && resultado.placar[u.idx]) + ' pts no jogo' };
+        });
+        var p1 = 1; gp.forEach(function (g) { g.forEach(function (i) { res[i].colocacao = p1; }); p1 += g.length; });
+      } else if (P.conversao === 'vitoria') {
+        porVitoria(gp[0] || [], gp.length === 1 && U.length > 1);
+      } else {
+        porColocacao(gp);
+      }
+    }
+
+    var out = [];
+    U.forEach(function (u) {
+      var r = res[u.idx] || { pontos: 0, rotulo: '-' };
+      u.membros.forEach(function (pid) {
+        out.push({ pessoaId: pid, pontos: r.pontos, rotulo: r.rotulo, unidade: u.nome, unidadeIdx: u.idx, colocacao: r.colocacao || null });
+      });
+    });
+    return out;
+  }
+
+  function descreverPontuacao(est) {
+    var P = paramsDe(est);
+    var L = [];
+    var quem = est.modo === 'equipe' ? 'cada integrante da equipe' : 'o jogador';
+    if (est.sistema === 'vitoria') {
+      L.push('Vitória: ' + P.vitoria + ' pts para ' + quem + '.');
+      L.push('Derrota / participação: ' + P.derrota + ' pts.');
+      L.push('Empate: ' + P.empate + ' pts para todos.');
+    } else if (est.sistema === 'colocacao') {
+      P.tabela.forEach(function (v, i) { L.push((i + 1) + 'º lugar: ' + v + ' pts.'); });
+      L.push('Demais colocações: ' + P.demais + ' pts.');
+    } else {
+      L.push('Durante a partida são marcados pontos internos (' + (P.maiorVence ? 'quem fizer mais vence' : 'quem fizer menos vence') + ').');
+      if (P.conversao === 'direto') L.push('Ao final, os pontos internos viram tickets' + (P.multiplicador !== 1 ? ' (× ' + P.multiplicador + ')' : '') + (P.teto > 0 ? ', até ' + P.teto + ' pts por partida.' : '.'));
+      else if (P.conversao === 'vitoria') L.push('Quem vencer leva ' + P.vitoria + ' pts; os demais, ' + P.derrota + ' pts; empate geral, ' + P.empate + ' pts.');
+      else { P.tabela.forEach(function (v, i) { L.push((i + 1) + 'º lugar: ' + v + ' pts.'); }); L.push('Demais colocações: ' + P.demais + ' pts.'); }
+    }
+    if (est.modo === 'equipe') L.push('Jogo em equipe: os pontos da equipe vão para cada integrante.');
+    return L;
+  }
+
+  // ---------------------------------------------------------- ranking
+  function calcRanking(pessoas, pontos, agora, janelaMin) {
+    var corte = agora - janelaMin * 60000;
+    var tot = {}, antes = {}, rec = {}, jogos = {}, ult = {}, tinhaAntes = {};
+    pontos.forEach(function (p) {
+      if (num(p.anulado)) return;
+      var id = p.pessoaId, v = num(p.pontos), t = num(p.ts);
+      tot[id] = (tot[id] || 0) + v;
+      if (t < corte) { antes[id] = (antes[id] || 0) + v; tinhaAntes[id] = 1; } else rec[id] = (rec[id] || 0) + v;
+      if (p.partidaId) { jogos[id] = jogos[id] || {}; jogos[id][p.partidaId] = 1; }
+      ult[id] = Math.max(ult[id] || 0, t);
+    });
+    var pm = porId(pessoas);
+    function ordenar(mapa, ids) {
+      ids.sort(function (a, b) { return (mapa[b] - mapa[a]) || ((ult[a] || 0) - (ult[b] || 0)) || norm((pm[a] || {}).nome).localeCompare(norm((pm[b] || {}).nome)); });
+      var rk = {}, prevV = null, prevR = 0;
+      ids.forEach(function (id, i) { var v = mapa[id]; var r = v === prevV ? prevR : i + 1; rk[id] = r; prevV = v; prevR = r; });
+      return rk;
+    }
+    var idsNow = Object.keys(tot).filter(function (id) { return pm[id]; });
+    var idsAntes = Object.keys(tinhaAntes).filter(function (id) { return pm[id]; });
+    var rkNow = ordenar(tot, idsNow.slice());
+    var rkAntes = ordenar(antes, idsAntes.slice());
+    var lista = idsNow.map(function (id) {
+      var p = pm[id];
+      return {
+        pessoaId: id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo,
+        total: tot[id], rank: rkNow[id], rankAntes: rkAntes[id] || null,
+        delta: rkAntes[id] ? rkAntes[id] - rkNow[id] : null,
+        recentes: rec[id] || 0, partidas: Object.keys(jogos[id] || {}).length, ultimo: ult[id] || 0
+      };
+    });
+    lista.sort(function (a, b) { return a.rank - b.rank || norm(a.nome).localeCompare(norm(b.nome)); });
+    return lista;
+  }
+
+  // ----------------------------------------------------------- filas
+  function filaAtiva(fila, estacaoId) {
+    return fila.filter(function (f) { return f.estacaoId === estacaoId && f.status === 'aguardando'; })
+      .sort(function (a, b) { return (num(a.rodada) - num(b.rodada)) || (num(a.entrouEm) - num(b.entrouEm)); });
+  }
+  // tempo real por estação: duração média das partidas + espera média entre uma e outra
+  function temposReais(partidas, estacaoId, minimo) {
+    var ps = partidas.filter(function (p) { return p.estacaoId === estacaoId && p.status !== 'cancelada' && p.status !== 'anulada' && num(p.iniciadaEm); })
+      .sort(function (a, b) { return num(a.iniciadaEm) - num(b.iniciadaEm); });
+    var feitas = ps.filter(function (p) { return num(p.finalizadaEm) > num(p.iniciadaEm); }).slice(-8);
+    if (feitas.length < Math.max(1, num(minimo, 2))) return null;
+    var dur = feitas.reduce(function (a, p) { return a + (num(p.finalizadaEm) - num(p.iniciadaEm)); }, 0) / feitas.length / 60000;
+    var gaps = [];
+    for (var i = 1; i < ps.length; i++) {
+      var g = (num(ps[i].iniciadaEm) - num(ps[i - 1].finalizadaEm)) / 60000;
+      if (num(ps[i - 1].finalizadaEm) && g >= 0 && g <= 30) gaps.push(g);
+    }
+    gaps = gaps.slice(-8);
+    var esp = gaps.length ? gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length : 0;
+    var r1 = function (x) { return Math.round(x * 10) / 10; };
+    return { dur: r1(Math.max(.5, dur)), espera: r1(esp), ciclo: r1(Math.max(1, dur + esp)), n: feitas.length };
+  }
+  // próxima rodada (nº da partida) de uma estação = 1 + maior rodada já iniciada (canceladas não contam)
+  function proxRodada(partidas, estacaoId) {
+    var m = 0;
+    partidas.forEach(function (p) { if (p.estacaoId === estacaoId && p.status !== 'cancelada' && p.dados) m = Math.max(m, num(p.dados.rodada)); });
+    return m + 1;
+  }
+
+  // ------------------------------------------------------- sessões
+  function sessaoDe(repo, sessao) {
+    if (!sessao) return null;
+    var t = repo.all('Tokens').filter(function (x) { return x.sessao === sessao && x.status === 'ativado'; })[0];
+    return t || null;
+  }
+  var NIVEL = { publico: 0, representante: 1, coordenacao: 2 };
+  function exigir(repo, sessao, nivel) {
+    var t = sessaoDe(repo, sessao);
+    if (!t) erro('Sessão inválida ou revogada. Ative novamente com um token.');
+    if (NIVEL[t.papel] < NIVEL[nivel]) erro('Esta ação é só para a coordenação.');
+    return t;
+  }
+  function exigirEstacao(t, estacaoId) {
+    if (t.papel === 'representante' && t.estacaoId && t.estacaoId !== estacaoId) erro('Este token só libera a estação vinculada a ele.');
+  }
+  function codigo(repo) {
+    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+    for (var i = 0; i < 8; i++) { s += A.charAt(repo.rand(A.length)); if (i === 3) s += '-'; }
+    return s;
+  }
+
+  function tempoEvento(cfg, agora) {
+    var ini = num(cfg.inicioMs), fim = num(cfg.fimMs);
+    return { antes: ini && agora < ini, depois: fim && agora > fim };
+  }
+
+  function grupoPorTipo(repo, tipo, grupoId) {
+    if (tipo === 'forasteiro') return 'forasteiros';
+    if (tipo === 'professor') return 'professores';
+    if (grupoId && repo.all('Grupos').some(function (g) { return g.id === grupoId; })) return grupoId;
+    erro('Escolha o grupo do aluno.');
+  }
+
+  function criarPessoa(repo, nome, tipo, grupoId) {
+    nome = String(nome || '').replace(/\s+/g, ' ').trim();
+    if (nome.length < 3) erro('Digite o nome completo.');
+    if (['aluno', 'forasteiro', 'professor'].indexOf(tipo) < 0) erro('Tipo inválido.');
+    var n = norm(nome);
+    var existe = repo.all('Pessoas').filter(function (p) { return norm(p.nome) === n; })[0];
+    if (existe) erro('Já existe alguém cadastrado com esse nome: ' + existe.nome + '.');
+    var p = { id: 'p' + repo.uid(), nome: nome, grupoId: grupoPorTipo(repo, tipo, grupoId), tipo: tipo, criadoEm: repo.now() };
+    repo.insert('Pessoas', p);
+    return p;
+  }
+
+  // ------------------------------------------------------- estado
+  function estado(repo) {
+    var agora = repo.now();
+    var cfg = cfgDe(repo);
+    var pessoas = repo.all('Pessoas');
+    var grupos = repo.all('Grupos').sort(function (a, b) { return num(a.ordem) - num(b.ordem); });
+    var estacoes = repo.all('Estacoes').map(estacaoPub).sort(function (a, b) { return a.numero - b.numero; });
+    var fila = repo.all('Fila').filter(function (f) { return f.status === 'aguardando' || f.status === 'jogando'; });
+    var partidas = repo.all('Partidas');
+    estacoes.forEach(function (e) { e.proxRodada = proxRodada(partidas, e.id); e.tempoReal = temposReais(partidas, e.id, cfg.mediaAposPartidas); });
+    var pontos = repo.all('Pontos');
+    var ranking = calcRanking(pessoas, pontos, agora, num(cfg.janelaMovimentoMin, 15));
+
+    var grupoTot = {};
+    grupos.forEach(function (g) { grupoTot[g.id] = { grupoId: g.id, total: 0, recentes: 0, jogadores: 0 }; });
+    var corte = agora - num(cfg.janelaMovimentoMin, 15) * 60000;
+    pontos.forEach(function (p) {
+      if (num(p.anulado)) return;
+      var g = grupoTot[p.grupoId]; if (!g) return;
+      g.total += num(p.pontos); if (num(p.ts) >= corte) g.recentes += num(p.pontos);
+    });
+    ranking.forEach(function (r) { if (grupoTot[r.grupoId]) grupoTot[r.grupoId].jogadores++; });
+
+    var ativas = {}, contagem = {};
+    partidas.forEach(function (p) {
+      if (p.status === 'computada') contagem[p.estacaoId] = (contagem[p.estacaoId] || 0) + 1;
+      if (p.status === 'em_andamento' || p.status === 'finalizada') ativas[p.estacaoId] = { id: p.id, status: p.status, iniciadaEm: num(p.iniciadaEm), dados: p.dados };
+    });
+
+    var pm = porId(pessoas);
+    var recentes = pontos.filter(function (p) { return !num(p.anulado) && num(p.pontos) > 0; })
+      .sort(function (a, b) { return num(b.ts) - num(a.ts); }).slice(0, 20)
+      .map(function (p) { return { ts: num(p.ts), pessoaId: p.pessoaId, nome: (pm[p.pessoaId] || {}).nome || '?', pontos: num(p.pontos), estacaoId: p.estacaoId, motivo: p.motivo }; });
+
+    return {
+      agora: agora,
+      config: cfg,
+      grupos: grupos.map(function (g) { return { id: g.id, nome: g.nome, icone: g.icone, ordem: num(g.ordem) }; }),
+      estacoes: estacoes,
+      pessoas: pessoas.map(function (p) { return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || '', frase: p.frase || '', perfil: p.chave ? 1 : 0 }; }),
+      fila: fila.map(function (f) { return { id: f.id, estacaoId: f.estacaoId, pessoaId: f.pessoaId, status: f.status, entrouEm: num(f.entrouEm), rodada: num(f.rodada) || 1 }; }),
+      partidasAtivas: ativas,
+      partidasFeitas: contagem,
+      ranking: ranking,
+      grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
+      recentes: recentes
+    };
+  }
+
+  // ------------------------------------------------------- ações
+  var A = {};
+
+  A.estado = function (repo) { return estado(repo); };
+
+  A.meusPontos = function (repo, d) {
+    return repo.all('Pontos').filter(function (p) { return p.pessoaId === d.pessoaId && !num(p.anulado); })
+      .sort(function (a, b) { return num(b.ts) - num(a.ts); }).slice(0, 60)
+      .map(function (p) { return { ts: num(p.ts), pontos: num(p.pontos), motivo: p.motivo }; });
+  };
+
+  A.salvarPerfil = function (repo, d) {
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!p) erro('Jogador não encontrado.');
+    var chave = String(d.chave || '');
+    if (chave.length < 12) erro('Aparelho não identificado. Recarregue a página.');
+    if (p.chave && p.chave !== chave) erro('Este perfil já foi personalizado em outro aparelho. Peça à coordenação para liberar.');
+    var patch = { chave: chave };
+    if (d.frase !== undefined) patch.frase = String(d.frase || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (d.foto) {
+      var foto = String(d.foto);
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(foto) || foto.length > 24000) erro('Foto inválida ou grande demais.');
+      var ex = repo.all('Fotos').filter(function (x) { return x.id === p.id; })[0];
+      if (ex) repo.update('Fotos', p.id, { dados: foto, ts: repo.now() }); else repo.insert('Fotos', { id: p.id, dados: foto, ts: repo.now() });
+      patch.avatar = 'foto:' + repo.now();
+    } else if (d.avatar !== undefined) {
+      if (!/^f:[a-z0-9]{2,20}$/.test(String(d.avatar))) erro('Figurinha inválida.');
+      patch.avatar = d.avatar;
+    }
+    repo.update('Pessoas', p.id, patch);
+    return { avatar: patch.avatar || p.avatar, frase: patch.frase !== undefined ? patch.frase : p.frase };
+  };
+
+  A.fotos = function (repo, d) {
+    var ids = (d.ids || []).slice(0, 200), out = {};
+    repo.all('Fotos').forEach(function (f) { if (ids.indexOf(f.id) >= 0) out[f.id] = f.dados; });
+    return out;
+  };
+
+  A.minhaSessao = function (repo, d, sessao) {
+    var t = sessaoDe(repo, sessao);
+    return t ? { papel: t.papel, estacaoId: t.estacaoId || '', rotulo: t.rotulo } : null;
+  };
+
+  A.entrarFila = function (repo, d) {
+    var cfg = cfgDe(repo), agora = repo.now(), te = tempoEvento(cfg, agora);
+    if (te.depois) erro('O arcade já terminou.');
+    if (te.antes && !cfg.filaAntesDoInicio) erro('As filas abrem quando o arcade começar.');
+    var pessoa = repo.all('Pessoas').filter(function (p) { return p.id === d.pessoaId; })[0];
+    if (!pessoa) erro('Jogador não encontrado.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est || !num(est.ativo, 1)) erro('Estação indisponível.');
+    var minhas = repo.all('Fila').filter(function (f) { return f.pessoaId === pessoa.id && (f.status === 'aguardando' || f.status === 'jogando'); });
+    if (minhas.some(function (f) { return f.estacaoId === est.id; })) erro('Você já está nessa fila.');
+    var lim = num(cfg.maxFilasPorJogador, 2);
+    if (lim > 0 && minhas.length >= lim && !d.porRepresentante) erro('Você já está em ' + minhas.length + ' fila(s). Limite: ' + lim + '.');
+    var prox = proxRodada(repo.all('Partidas'), est.id), cap = Math.max(1, num(est.capacidade, 2));
+    var ocup = {};
+    repo.all('Fila').forEach(function (x) { if (x.estacaoId === est.id && x.status === 'aguardando') ocup[num(x.rodada)] = (ocup[num(x.rodada)] || 0) + 1; });
+    var rod = num(d.rodada);
+    if (!rod) { rod = prox; while ((ocup[rod] || 0) >= cap) rod++; }
+    if (rod < prox) erro('A partida ' + rod + ' já começou. Escolha a partida ' + prox + ' ou uma seguinte.');
+    if (!d.porRepresentante) {
+      if (rod > prox + num(cfg.rodadasAbertas, 12) - 1) erro('Só dá para se inscrever até a partida ' + (prox + num(cfg.rodadasAbertas, 12) - 1) + '.');
+      if ((ocup[rod] || 0) >= cap) erro('A partida ' + rod + ' está lotada. Escolha outra.');
+    }
+    var f = { id: 'f' + repo.uid(), estacaoId: est.id, pessoaId: pessoa.id, status: 'aguardando', entrouEm: agora, por: d.por || 'jogador', rodada: rod };
+    repo.insert('Fila', f);
+    return f;
+  };
+
+  A.sairFila = function (repo, d) {
+    var f = repo.all('Fila').filter(function (x) { return x.id === d.filaId; })[0];
+    if (!f) erro('Inscrição não encontrada.');
+    if (f.pessoaId !== d.pessoaId) erro('Você só pode sair da sua própria fila.');
+    if (f.status !== 'aguardando') erro('Sua partida já começou.');
+    repo.update('Fila', f.id, { status: 'saiu' });
+    return true;
+  };
+
+  A.autoCadastro = function (repo, d) {
+    var cfg = cfgDe(repo);
+    if (!cfg.autoCadastro) erro('O cadastro está fechado. Procure a coordenação.');
+    if (d.tipo !== 'forasteiro' && d.tipo !== 'professor') erro('Escolha Forasteiro ou Professor.');
+    return criarPessoa(repo, d.nome, d.tipo);
+  };
+
+  A.ativarToken = function (repo, d) {
+    var cod = String(d.token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var t = repo.all('Tokens').filter(function (x) { return x.papel !== 'coordenacao' && String(x.token).replace(/[^A-Z0-9]/g, '') === cod; })[0];
+    if (!t) erro('Token não encontrado.');
+    if (t.status === 'revogado') erro('Este token foi revogado pela coordenação.');
+    if (t.status === 'ativado') erro('Este token já foi usado. Cada token abre uma única sessão.');
+    var sessao = 's' + repo.uid() + repo.uid();
+    repo.update('Tokens', t.id, { status: 'ativado', ativadoEm: repo.now(), sessao: sessao, dispositivo: String(d.dispositivo || '').slice(0, 60) });
+    return { sessao: sessao, papel: t.papel, estacaoId: t.estacaoId || '', rotulo: t.rotulo };
+  };
+
+  A.loginCoordenacao = function (repo, d) {
+    var senha = repo.getSecret('SENHA_COORDENACAO') || 'arcade127';
+    if (String(d.senha || '') !== String(senha)) erro('Senha incorreta.');
+    var sessao = 'c' + repo.uid() + repo.uid();
+    repo.insert('Tokens', { id: 't' + repo.uid(), token: '(senha)', rotulo: 'Coordenação · ' + String(d.dispositivo || 'aparelho').slice(0, 40), papel: 'coordenacao', estacaoId: '', status: 'ativado', criadoEm: repo.now(), ativadoEm: repo.now(), sessao: sessao, dispositivo: String(d.dispositivo || '').slice(0, 60) });
+    return { sessao: sessao, papel: 'coordenacao', estacaoId: '', rotulo: 'Coordenação' };
+  };
+
+  // ---- representante
+  A.filaAdicionar = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
+    return A.entrarFila(repo, { pessoaId: d.pessoaId, estacaoId: d.estacaoId, rodada: d.rodada, porRepresentante: true, por: t.rotulo });
+  };
+  A.filaRemover = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante');
+    var f = repo.all('Fila').filter(function (x) { return x.id === d.filaId; })[0];
+    if (!f) erro('Inscrição não encontrada.');
+    exigirEstacao(t, f.estacaoId);
+    repo.update('Fila', f.id, { status: 'removido' });
+    return true;
+  };
+  A.cadastrarPessoa = function (repo, d, s) {
+    exigir(repo, s, 'representante');
+    return criarPessoa(repo, d.nome, d.tipo, d.grupoId);
+  };
+
+  function partidaAtiva(repo, estacaoId) {
+    return repo.all('Partidas').filter(function (p) { return p.estacaoId === estacaoId && (p.status === 'em_andamento' || p.status === 'finalizada'); })[0];
+  }
+  function validarDados(repo, d) {
+    var pm = porId(repo.all('Pessoas'));
+    var dados = { modo: d.modo === 'equipe' ? 'equipe' : 'individual' };
+    var vistos = {};
+    function ok(pid) { if (!pm[pid]) erro('Jogador inválido na partida.'); if (vistos[pid]) erro(pm[pid].nome + ' aparece duas vezes.'); vistos[pid] = 1; return pid; }
+    if (dados.modo === 'equipe') {
+      dados.equipes = (d.equipes || []).map(function (e, i) { return { nome: String(e.nome || ('Equipe ' + (i + 1))).slice(0, 30), membros: (e.membros || []).map(ok) }; })
+        .filter(function (e) { return e.membros.length; });
+      if (dados.equipes.length < 1) erro('Adicione pelo menos uma equipe com jogadores.');
+    } else {
+      dados.jogadores = (d.jogadores || []).map(ok);
+      if (dados.jogadores.length < 1) erro('Adicione pelo menos um jogador.');
+    }
+    return dados;
+  }
+  function todos(dados) { return unidades(dados).reduce(function (a, u) { return a.concat(u.membros); }, []); }
+
+  A.partidaIniciar = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
+    var cfg = cfgDe(repo), agora = repo.now(), te = tempoEvento(cfg, agora);
+    if (te.depois) erro('O arcade já terminou — não é possível iniciar novas partidas.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est) erro('Estação não encontrada.');
+    if (partidaAtiva(repo, est.id)) erro('Já existe uma partida aberta nesta estação. Atualize a tela.');
+    var dados = validarDados(repo, d);
+    dados.placar = {};
+    dados.rodada = proxRodada(repo.all('Partidas'), est.id);
+    var p = { id: 'm' + repo.uid(), estacaoId: est.id, status: 'em_andamento', dados: dados, criadaEm: agora, iniciadaEm: agora, finalizadaEm: '', sessao: s };
+    repo.insert('Partidas', p);
+    var ids = todos(dados);
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === est.id && f.status === 'aguardando' && ids.indexOf(f.pessoaId) >= 0) repo.update('Fila', f.id, { status: 'jogando' });
+    });
+    return p;
+  };
+
+  function partidaDaSessao(repo, d, s) {
+    var t = exigir(repo, s, 'representante');
+    var p = repo.all('Partidas').filter(function (x) { return x.id === d.partidaId; })[0];
+    if (!p) erro('Partida não encontrada.');
+    exigirEstacao(t, p.estacaoId);
+    return p;
+  }
+
+  A.partidaPlacar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'em_andamento') erro('A partida não está em andamento.');
+    var dados = p.dados; dados.placar = d.placar || {};
+    repo.update('Partidas', p.id, { dados: dados });
+    return true;
+  };
+
+  A.partidaFinalizar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'em_andamento') erro('A partida não está em andamento.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === p.estacaoId; })[0];
+    var dados = p.dados; var res = d.resultado || {};
+    if (res.placar) dados.placar = res.placar; else res.placar = dados.placar;
+    var e2 = estacaoPub(est);
+    if (e2.sistema === 'vitoria' && !res.empate && !(res.vencedores || []).length) erro('Escolha quem venceu (ou marque empate).');
+    if (e2.sistema === 'colocacao' && !(res.ordem || []).length) erro('Defina pelo menos o 1º lugar.');
+    dados.resultado = res;
+    dados.distribuicao = distribuir(e2, dados, res);
+    repo.update('Partidas', p.id, { status: 'finalizada', finalizadaEm: repo.now(), dados: dados });
+    return { id: p.id, distribuicao: dados.distribuicao };
+  };
+
+  A.partidaReabrir = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'finalizada') erro('Só dá para corrigir antes de computar.');
+    var dados = p.dados; delete dados.distribuicao; delete dados.resultado;
+    repo.update('Partidas', p.id, { status: 'em_andamento', finalizadaEm: '', dados: dados });
+    return true;
+  };
+
+  A.partidaComputar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status === 'computada') return { jaComputada: true, distribuicao: p.dados.distribuicao };
+    if (p.status !== 'finalizada') erro('Finalize o jogo antes de computar.');
+    var est = estacaoPub(repo.all('Estacoes').filter(function (e) { return e.id === p.estacaoId; })[0]);
+    var pm = porId(repo.all('Pessoas'));
+    var agora = repo.now();
+    var linhas = p.dados.distribuicao.map(function (x) {
+      return { id: 'x' + repo.uid(), ts: agora, pessoaId: x.pessoaId, grupoId: (pm[x.pessoaId] || {}).grupoId || '', pontos: num(x.pontos), estacaoId: p.estacaoId, partidaId: p.id, motivo: 'Estação ' + est.numero + ' · ' + est.disciplina + ' · ' + x.rotulo, sessao: s, anulado: 0 };
+    });
+    repo.insertMany('Pontos', linhas);
+    repo.update('Partidas', p.id, { status: 'computada' });
+    var ids = todos(p.dados);
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === p.estacaoId && f.status === 'jogando' && ids.indexOf(f.pessoaId) >= 0) repo.update('Fila', f.id, { status: 'concluido' });
+    });
+    return { distribuicao: p.dados.distribuicao };
+  };
+
+  A.partidaCancelar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status === 'computada') erro('Partida já computada. Peça à coordenação para anular.');
+    repo.update('Partidas', p.id, { status: 'cancelada' });
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === p.estacaoId && f.status === 'jogando') repo.update('Fila', f.id, { status: 'aguardando' });
+    });
+    return true;
+  };
+
+  // ---- coordenação
+  A.adminDados = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var pm = porId(repo.all('Pessoas'));
+    return {
+      tokens: repo.all('Tokens').filter(function (t) { return t.papel !== 'coordenacao' || t.status === 'ativado'; })
+        .map(function (t) { return { id: t.id, token: t.token, rotulo: t.rotulo, papel: t.papel, estacaoId: t.estacaoId, status: t.status, criadoEm: t.criadoEm, ativadoEm: t.ativadoEm, dispositivo: t.dispositivo, euMesmo: t.sessao === s }; }),
+      pontos: repo.all('Pontos').sort(function (a, b) { return b.ts - a.ts; }).slice(0, 300)
+        .map(function (p) { return { id: p.id, ts: p.ts, nome: (pm[p.pessoaId] || {}).nome || '?', pontos: p.pontos, motivo: p.motivo, partidaId: p.partidaId, anulado: num(p.anulado) }; }),
+      estacoesCompletas: repo.all('Estacoes').map(estacaoPub)
+    };
+  };
+
+  A.salvarConfig = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var atual = cfgDe(repo), novo = {};
+    Object.keys(CONFIG_PADRAO).forEach(function (k) {
+      var v = d[k] === undefined ? atual[k] : d[k];
+      if (typeof CONFIG_PADRAO[k] === 'number') v = num(v, CONFIG_PADRAO[k]);
+      if (typeof CONFIG_PADRAO[k] === 'boolean') v = v === true || v === 'true';
+      novo[k] = v;
+    });
+    novo.atualizacaoSeg = Math.max(15, Math.min(120, novo.atualizacaoSeg));
+    novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
+    novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
+    repo.setConfig(novo);
+    return novo;
+  };
+
+  A.trocarSenha = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (String(d.senha || '').length < 6) erro('Use pelo menos 6 caracteres.');
+    repo.setSecret('SENHA_COORDENACAO', String(d.senha));
+    return true;
+  };
+
+  A.salvarGrupo = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var nome = String(d.nome || '').trim(); if (!nome) erro('Dê um nome ao grupo.');
+    var lista = repo.all('Grupos');
+    if (d.id && lista.some(function (g) { return g.id === d.id; })) { repo.update('Grupos', d.id, { nome: nome, icone: d.icone || 'joystick', ordem: num(d.ordem) }); return true; }
+    repo.insert('Grupos', { id: 'g' + repo.uid(), nome: nome, icone: d.icone || 'joystick', ordem: num(d.ordem, lista.length + 1) });
+    return true;
+  };
+  A.removerGrupo = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (d.id === 'forasteiros' || d.id === 'professores') erro('Forasteiros e Professores são grupos fixos.');
+    if (repo.all('Pessoas').some(function (p) { return p.grupoId === d.id; })) erro('Há pessoas nesse grupo. Mova-as antes de remover.');
+    repo.remove('Grupos', d.id); return true;
+  };
+
+  A.salvarEstacao = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var e = {
+      numero: num(d.numero), disciplina: String(d.disciplina || '').trim(), grupoId: d.grupoId || '', nomeJogo: String(d.nomeJogo || '').trim(),
+      icone: d.icone || 'joystick', modo: d.modo === 'equipe' ? 'equipe' : 'individual',
+      sistema: SISTEMAS[d.sistema] ? d.sistema : 'vitoria', params: paramsDe({ params: d.params || {} }),
+      regras: String(d.regras || ''), tempoMedio: Math.max(1, num(d.tempoMedio, 10)), capacidade: Math.max(1, num(d.capacidade, 2)), ativo: d.ativo ? 1 : 0
+    };
+    if (!e.disciplina) erro('Informe a disciplina.');
+    if (d.id && repo.all('Estacoes').some(function (x) { return x.id === d.id; })) repo.update('Estacoes', d.id, e);
+    else { e.id = 'e' + repo.uid(); repo.insert('Estacoes', e); }
+    return true;
+  };
+  A.removerEstacao = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (repo.all('Pontos').some(function (p) { return p.estacaoId === d.id; })) erro('Essa estação já tem pontos computados. Desative em vez de remover.');
+    repo.remove('Estacoes', d.id); return true;
+  };
+
+  A.importarPessoas = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var grupos = repo.all('Grupos');
+    function acharGrupo(txt) {
+      var n = norm(txt); if (!n) return null;
+      var g = grupos.filter(function (x) { return norm(x.nome) === n || x.id === txt; })[0];
+      if (g) return g.id;
+      var dig = n.replace(/\D/g, '');
+      if (dig) { g = grupos.filter(function (x) { return String(num(x.ordem)) === dig; })[0]; if (g) return g.id; }
+      g = grupos.filter(function (x) { return norm(x.nome).indexOf(n) >= 0; })[0];
+      return g ? g.id : null;
+    }
+    var existentes = {}; repo.all('Pessoas').forEach(function (p) { existentes[norm(p.nome)] = p; });
+    var novos = [], dup = 0, semGrupo = [], atualizados = 0;
+    String(d.texto || '').split(/\r?\n/).forEach(function (linha) {
+      var partes = linha.split(/\t|;/).map(function (x) { return x.trim(); });
+      var nome = (partes[0] || '').replace(/^\d+[\s.)-]+/, '').replace(/[^\p{L}\p{M}' .-]/gu, '').replace(/\s+/g, ' ').trim();
+      if (nome.length < 3) return;
+      var ja = existentes[norm(nome)];
+      if (ja) {
+        var g2 = acharGrupo(partes[1]);
+        if (ja.id && g2 && g2 !== ja.grupoId) { repo.update('Pessoas', ja.id, { grupoId: g2 }); atualizados++; } else dup++;
+        return;
+      }
+      var tipo = 'aluno', gid = acharGrupo(partes[1]) || d.grupoPadrao || '';
+      var t2 = norm(partes[2] || partes[1]);
+      if (t2 === 'professor' || t2 === 'professora') { tipo = 'professor'; gid = 'professores'; }
+      if (t2 === 'forasteiro' || t2 === 'forasteira') { tipo = 'forasteiro'; gid = 'forasteiros'; }
+      if (!gid) { semGrupo.push(nome); gid = ''; }
+      existentes[norm(nome)] = { id: '' };
+      novos.push({ id: 'p' + repo.uid(), nome: nome, grupoId: gid, tipo: tipo, criadoEm: repo.now(), avatar: '', frase: '', chave: '' });
+    });
+    if (novos.length) repo.insertMany('Pessoas', novos);
+    return { importados: novos.length, atualizados: atualizados, duplicados: dup, semGrupo: semGrupo };
+  };
+
+  A.salvarPessoa = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.id; })[0];
+    if (!p) erro('Pessoa não encontrada.');
+    var tipo = ['aluno', 'forasteiro', 'professor'].indexOf(d.tipo) >= 0 ? d.tipo : p.tipo;
+    var nome = String(d.nome || p.nome).replace(/\s+/g, ' ').trim();
+    repo.update('Pessoas', p.id, { nome: nome, tipo: tipo, grupoId: grupoPorTipo(repo, tipo, d.grupoId) });
+    return true;
+  };
+  A.limparPerfil = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Pessoas', d.id, { avatar: '', frase: '', chave: '' });
+    if (repo.all('Fotos').some(function (f) { return f.id === d.id; })) repo.remove('Fotos', d.id);
+    return true;
+  };
+  A.removerPessoa = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (repo.all('Pontos').some(function (p) { return p.pessoaId === d.id && !num(p.anulado); })) erro('Essa pessoa já tem pontos. Anule os pontos antes de remover.');
+    repo.remove('Pessoas', d.id); return true;
+  };
+
+  A.gerarTokens = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var qtd = Math.max(1, Math.min(30, num(d.quantidade, 1)));
+    var novos = [];
+    var usados = {}; repo.all('Tokens').forEach(function (t) { usados[t.token] = 1; });
+    for (var i = 0; i < qtd; i++) {
+      var c; do { c = codigo(repo); } while (usados[c]); usados[c] = 1;
+      novos.push({ id: 't' + repo.uid(), token: c, rotulo: String(d.rotulo || 'Representante').slice(0, 50) + (qtd > 1 ? ' #' + (i + 1) : ''), papel: 'representante', estacaoId: d.estacaoId || '', status: 'novo', criadoEm: repo.now(), ativadoEm: '', sessao: '', dispositivo: '' });
+    }
+    repo.insertMany('Tokens', novos);
+    return novos.map(function (t) { return t.token; });
+  };
+  A.revogarToken = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Tokens', d.id, { status: 'revogado' }); return true;
+  };
+
+  A.anularPonto = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Pontos', d.id, { anulado: d.desfazer ? 0 : 1 }); return true;
+  };
+  A.anularPartida = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.all('Pontos').forEach(function (p) { if (p.partidaId === d.partidaId) repo.update('Pontos', p.id, { anulado: 1 }); });
+    repo.update('Partidas', d.partidaId, { status: 'anulada' });
+    return true;
+  };
+  A.ajustarPontos = function (repo, d, s) {
+    var t = exigir(repo, s, 'coordenacao');
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!p) erro('Pessoa não encontrada.');
+    var v = Math.round(num(d.pontos)); if (!v) erro('Informe a quantidade de pontos.');
+    repo.insert('Pontos', { id: 'x' + repo.uid(), ts: repo.now(), pessoaId: p.id, grupoId: p.grupoId, pontos: v, estacaoId: '', partidaId: '', motivo: 'Ajuste da coordenação: ' + String(d.motivo || '').slice(0, 80), sessao: s, anulado: 0 });
+    return true;
+  };
+  A.zerarEvento = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (d.confirmacao !== 'ZERAR') erro('Digite ZERAR para confirmar.');
+    repo.clear('Fila'); repo.clear('Partidas'); repo.clear('Pontos');
+    return true;
+  };
+
+  var LEITURA = { estado: 1, minhaSessao: 1, adminDados: 1, meusPontos: 1, fotos: 1 };
+  var RANKING = { partidaComputar: 1, anularPonto: 1, anularPartida: 1, ajustarPontos: 1, zerarEvento: 1, salvarPessoa: 1, importarPessoas: 1, removerPessoa: 1, salvarGrupo: 1 };
+
+  function executar(repo, acao, dados, sessao) {
+    if (!A[acao]) erro('Ação desconhecida: ' + acao);
+    return A[acao](repo, dados || {}, sessao || '');
+  }
+
+  // ------------------------------------------------------- dados iniciais
+  function sementes() {
+    var g = [
+      ['g1', 'Grupo Citologia', 'celula'], ['g2', 'Grupo Histologia', 'tecido'], ['g3', 'Grupo Anatomia I', 'femur'],
+      ['g4', 'Grupo Anatomia II', 'coracao'], ['g5', 'Grupo Bioquímica I', 'molecula'], ['g6', 'Grupo Bioquímica II', 'mitocondria'],
+      ['g7', 'Grupo Biofísica', 'atomo'], ['g8', 'Grupo Fisiologia', 'pulmoes'], ['g9', 'Grupo Genética', 'dna'],
+      ['forasteiros', 'Forasteiros', 'alien'], ['professores', 'Professores', 'capelo']
+    ].map(function (x, i) { return { id: x[0], nome: x[1], icone: x[2], ordem: i + 1 }; });
+    var e = [
+      [1, 'Citologia', 'g1', 'celula'], [2, 'Histologia', 'g2', 'tecido'], [3, 'Anatomia I', 'g3', 'femur'],
+      [4, 'Anatomia II', 'g4', 'coracao'], [5, 'Bioquímica I', 'g5', 'molecula'], [6, 'Bioquímica II', 'g6', 'mitocondria'],
+      [7, 'Biofísica', 'g7', 'atomo'], [8, 'Fisiologia', 'g8', 'pulmoes'], [9, 'Genética', 'g9', 'dna']
+    ].map(function (x) {
+      return { id: 'e' + x[0], numero: x[0], disciplina: x[1], grupoId: x[2], nomeJogo: 'Jogo de ' + x[1], icone: x[3], modo: 'individual', sistema: 'vitoria', params: paramsDe({}), regras: '', tempoMedio: 8, capacidade: 2, ativo: 1 };
+    });
+    return { grupos: g, estacoes: e };
+  }
+
+  var TURMA = 'Adham Adiel Cristovao Silva|Alexandre Eugenio Vela|Aline Maria Pereira Martins|Ana Catarina Tavora Maia Santos|Ana Catharina Correia Cavalcante|Arthur Oliveira Rocha|Beatriz Cristina Toledo de Brito|Beatriz Marques de Oliveira Moura|Beatriz Mendes Almeida do Nascimento|Brenda Emanuelly Silva Santos|Byanca Silva de Oliveira|Caio Jose da Silva|Carlos Francisco Santos Junior|Carolaine Larissa Lira da Silva|Clarice Lemos Afonso|Davi Gastaldello Coutinho Mendes|Debora de Oliveira Neves|Eduarda Rodrigues Santos|Erick Mendonca dos Santos|Fernanda Martins Maciel|Filipe de Queiroz Alcantara|Francisco Pinheiro Feitoza Neto|Gabriel William Nascimento de Souza Ferreira|Gabriella Barretto Albanez Bastos|Glauco Lucena dos Anjos|Guilherme Vasconcelos da Silveira|Gustavo Guimaraes Lima Filho|Henrique Camilo da Hora|Hugo Gabriel dos Santos Dantas|Jhonatan Silveira Martins|Joao Vicente Simoes Saraiva Camara|Jose Emidio Marciel Ferreira Marques|Juan Felipe Camelo Ferreira|Julia Francisca Chaves Rodrigues|Julia Pereira Ferreira da Silva|Kleber Jose de Paiva Filho|Larissa Accioly Rego Noronha Nobre|Larissa Bruna de Sales Pereira|Larissa Duarte Santiago|Larissa Helaine Alves de Arruda|Leticia Calado Oliveira|Leticia Maria Bezerra Andrade|Leticia Santos de Castro|Leticia Suarez de Queiroz|Luana Aparecida de Lavor Matos|Luanna Ferreira Cavalcante|Luca Zoby Tancredi|Lucas Cavalcanti Rocha|Maira Maia Evangelista|Malu Muniz Nunes Marques|Marcos Vinicius Carvalho de Almeida|Maria Fernanda Viana Zoby do Prado|Maria Leticia Moura de Araujo|Maria Luisa Vieira Beltrao|Maria Luiza Altiva do Nascimento|Mariana Montenegro Torres Amorim Costa|Mariana Oliveira Santos do Nascimento|Marina Pontes Cicco do Nascimento|Matheus Teodozio Matos de Araujo|Miriam Roberta Mendonca Martins|Moises Silva Andrade|Monallisa Oliveira de Albuquerque|Pedro Henrique Alves de Sousa|Pietra Lucena Gomes Albuquerque|Rafael Barros Arraes de Alencar Noroes|Rafael Sampaio Lemos|Rebeka Araujo Rodrigues|Renan de Melo Andrade|Sofia Leal Pereira|Sophia Bagetti Lima de Oliveira Souza|Thiago Caires Cambui Silva|Tiago Arteiro Negraes|Victor Manoel de Melo Silva|Vinicius Barbosa Morais de Amorim|Vitor Diniz Carvalho|Yves Passos Reboucas'.split('|');
+
+  return {
+    TURMA: TURMA, proxRodada: proxRodada, temposReais: temposReais,
+    TABELAS: TABELAS, NUMERICAS: NUMERICAS, CONFIG_PADRAO: CONFIG_PADRAO, PARAMS_PADRAO: PARAMS_PADRAO, SISTEMAS: SISTEMAS,
+    norm: norm, distribuir: distribuir, descreverPontuacao: descreverPontuacao, calcRanking: calcRanking,
+    filaAtiva: filaAtiva, paramsDe: paramsDe, unidades: unidades, porPlacar: porPlacar,
+    executar: executar, ehLeitura: function (a) { return !!LEITURA[a]; }, afetaRanking: function (a) { return !!RANKING[a]; },
+    sementes: sementes
+  };
+})();
+</script>
+<script>// ---------------------------------------------------------------------
+//  Repositório de DEMONSTRAÇÃO — guarda tudo no próprio aparelho.
+//  Só é usado quando a página não está rodando dentro do Apps Script.
+// ---------------------------------------------------------------------
+var DemoRepo = (function () {
+  var CHAVE = 'gs127_demo_v3';
+  var db = null;
+  function campo(col) { return /Json$/.test(col) ? col.replace(/Json$/, '') : col; }
+  function vazio() { var t = {}; Object.keys(GSCore.TABELAS).forEach(function (k) { t[k] = []; }); return { t: t, config: {}, secrets: {} }; }
+  function carregar() {
+    if (db) return db;
+    try { var raw = typeof localStorage !== 'undefined' && localStorage.getItem(CHAVE); if (raw) db = JSON.parse(raw); } catch (e) { db = null; }
+    if (!db) { db = vazio(); semear(); }
+    return db;
+  }
+  function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(db)); } catch (e) { } }
+  function copia(o) { return JSON.parse(JSON.stringify(o)); }
+  function rand(n) {
+    try { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; } catch (e) { return Math.floor(Math.random() * n); }
+  }
+  function uid() { var A = 'abcdefghijkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 8; i++) s += A.charAt(rand(A.length)); return s; }
+  var agoraFalso = null;
+  var R = {
+    all: function (t) { return copia(carregar().t[t]); },
+    insert: function (t, o) { var row = {}; GSCore.TABELAS[t].forEach(function (c) { var k = campo(c); row[k] = o[k] === undefined ? '' : o[k]; }); carregar().t[t].push(copia(row)); },
+    insertMany: function (t, arr) { arr.forEach(function (o) { R.insert(t, o); }); },
+    update: function (t, id, patch) { var r = carregar().t[t].filter(function (x) { return x.id === id; })[0]; if (r) Object.keys(patch).forEach(function (k) { r[k] = copia(patch[k] === undefined ? '' : patch[k]); }); },
+    remove: function (t, id) { var d = carregar(); d.t[t] = d.t[t].filter(function (x) { return x.id !== id; }); },
+    clear: function (t) { carregar().t[t] = []; },
+    getConfig: function () { return copia(carregar().config); },
+    setConfig: function (c) { carregar().config = copia(c); },
+    getSecret: function (k) { return carregar().secrets[k]; },
+    setSecret: function (k, v) { carregar().secrets[k] = v; },
+    uid: uid, rand: rand,
+    now: function () { return agoraFalso || Date.now(); },
+    _setAgora: function (t) { agoraFalso = t; },
+    salvar: salvar,
+    resetar: function () { db = vazio(); semear(); salvar(); }
+  };
+
+  function semear() {
+    var s = GSCore.sementes();
+    s.grupos.forEach(function (g) { R.insert('Grupos', g); });
+    var jogos = {
+      e1: ['Corrida das Organelas', 'equipe', 'vitoria', { vitoria: 10, derrota: 3, empate: 5 }, 'Duas equipes de até 4 pessoas. O apresentador mostra a função; a equipe que apertar a campainha primeiro e acertar a organela marca. Vence quem chegar a 5 acertos.', 8, 8],
+      e2: ['Lâmina Misteriosa', 'individual', 'colocacao', { tabela: [10, 6, 4], demais: 2 }, 'Até 4 jogadores. Cada um recebe 5 imagens de tecidos e tem 60 s para identificar. Desempate pelo tempo.', 6, 4],
+      e3: ['Quiz Ósseo', 'individual', 'vitoria', { vitoria: 8, derrota: 2, empate: 4 }, 'Duelo 1 x 1. Melhor de 5 perguntas sobre ossos e acidentes ósseos.', 5, 2],
+      e4: ['Batimento Certo', 'equipe', 'internos', { conversao: 'colocacao', tabela: [12, 6], demais: 2, maiorVence: true }, 'Equipes de 3. Cada estrutura do coração montada corretamente vale 1 ponto interno. Mais pontos vence.', 10, 6],
+      e5: ['Liga a Ligação', 'individual', 'internos', { conversao: 'direto', multiplicador: 1, teto: 15 }, 'Individual. Cada molécula montada certa vale 3 pontos internos, que viram tickets no fim (máximo 15).', 6, 3],
+      e6: ['Ciclo de Krebs Run', 'individual', 'vitoria', { vitoria: 10, derrota: 2, empate: 5 }, 'Duelo 1 x 1 de ordenar as etapas do ciclo. Quem terminar certo primeiro vence.', 5, 2],
+      e7: ['Raio-X Arcade', 'individual', 'colocacao', { tabela: [10, 5], demais: 2 }, 'Até 3 jogadores. Perguntas relâmpago de biofísica.', 6, 3],
+      e8: ['Fôlego de Campeão', 'equipe', 'vitoria', { vitoria: 12, derrota: 3, empate: 6 }, 'Duas equipes de 3. Desafio cronometrado de fisiologia respiratória.', 10, 6],
+      e9: ['Código Genético', 'individual', 'internos', { conversao: 'vitoria', vitoria: 10, derrota: 2, empate: 5, maiorVence: true }, 'Até 4 jogadores. Cada códon traduzido certo vale 1 ponto interno; quem fizer mais vence.', 7, 4]
+    };
+    s.estacoes.forEach(function (e) {
+      var j = jogos[e.id];
+      if (j) { e.nomeJogo = j[0]; e.modo = j[1]; e.sistema = j[2]; e.params = GSCore.paramsDe({ params: j[3] }); e.regras = j[4]; e.tempoMedio = j[5]; e.capacidade = j[6]; }
+      R.insert('Estacoes', e);
+    });
+    var agora = Date.now();
+    GSCore.TURMA.forEach(function (n, i) { R.insert('Pessoas', { id: 'p' + (i + 1), nome: n, grupoId: 'g' + ((i % 9) + 1), tipo: 'aluno', criadoEm: agora }); });
+    R.insert('Pessoas', { id: 'p90', nome: 'Profa. Helena Duarte', grupoId: 'professores', tipo: 'professor', criadoEm: agora, avatar: 'f:mago', frase: 'Quem estuda, joga melhor.', chave: 'demo-chave-prof' });
+    R.insert('Pessoas', { id: 'p91', nome: 'Marcos Visitante', grupoId: 'forasteiros', tipo: 'forasteiro', criadoEm: agora, avatar: 'f:et' });
+    var figs = ['f:dino', 'f:polvo', 'f:robo', 'f:cerebro', 'f:sapo', 'f:ninja', 'f:virus', 'f:coruja', 'f:gato', 'f:caveira', 'f:dado', 'f:astronauta'];
+    var frases = ['Nem a mitocôndria tem tanta energia!', 'Vim pelo ticket, fico pelo pódio.', 'Respira, foca e acerta.', 'Hoje o ranking é meu.'];
+    // partidas já jogadas (definem o nº da próxima rodada em cada estação)
+    var jogadas = { e1: 5, e2: 4, e3: 7, e4: 2, e5: 3, e6: 6, e7: 3, e8: 2, e9: 4 };
+    var ritmo = { e1: [9, 3], e2: [6, 2], e3: [4, 1.5], e4: [11, 4], e5: [6, 2], e6: [5, 2], e7: [7, 2], e8: [12, 3], e9: [7, 3] };
+    Object.keys(jogadas).forEach(function (eid) {
+      var t = agora - 6 * 60000, dur = ritmo[eid][0] * 60000, gap = ritmo[eid][1] * 60000, lista = [];
+      for (var k = jogadas[eid]; k >= 1; k--) { var fim = t, ini = fim - dur * (0.85 + ((k * 7) % 5) / 15); lista.push({ k: k, ini: ini, fim: fim }); t = ini - gap; }
+      lista.forEach(function (x) { R.insert('Partidas', { id: 'ms_' + eid + '_' + x.k, estacaoId: eid, status: 'computada', dados: { modo: 'individual', jogadores: [], rodada: x.k }, criadaEm: x.ini, iniciadaEm: x.ini, finalizadaEm: x.fim, sessao: 'demo' }); });
+    });
+    var pts = [[1, 10, 70], [2, 6, 66], [3, 10, 60], [4, 8, 55], [5, 12, 50], [6, 2, 47], [7, 10, 44], [8, 4, 40], [9, 15, 37], [10, 6, 33], [11, 10, 30], [12, 3, 28], [13, 8, 25], [1, 6, 22], [3, 10, 20], [14, 10, 18], [15, 4, 16], [2, 10, 12], [9, 12, 10], [16, 8, 9], [17, 6, 8], [5, 10, 7], [18, 2, 6], [19, 10, 5], [20, 5, 4], [9, 10, 3], [13, 12, 2], [21, 4, 2], [30, 6, 50], [41, 8, 45], [52, 10, 35], [63, 4, 20], [90, 8, 40], [91, 10, 3]];
+    pts.forEach(function (x, i) {
+      var p = carregar().t.Pessoas.filter(function (q) { return q.id === 'p' + x[0]; })[0];
+      R.insert('Pontos', { id: 'xs' + i, ts: agora - x[2] * 60000, pessoaId: p.id, grupoId: p.grupoId, pontos: x[1], estacaoId: 'e' + ((i % 9) + 1), partidaId: 'ms' + i, motivo: 'Partida de demonstração', sessao: 'demo', anulado: 0 });
+    });
+    [1, 3, 5, 9, 13, 30, 41].forEach(function (n, i) { R.update('Pessoas', 'p' + n, { avatar: figs[i], frase: frases[i % frases.length], chave: 'demo-' + n }); });
+    [8, 11, 17, 19, 52].forEach(function (n, i) { R.update('Pessoas', 'p' + n, { avatar: figs[7 + i] }); });
+    R.insert('Partidas', { id: 'mlive', estacaoId: 'e4', status: 'em_andamento', dados: { modo: 'equipe', equipes: [{ nome: 'Equipe A', membros: ['p43', 'p44', 'p45'] }, { nome: 'Equipe B', membros: ['p46', 'p47', 'p48'] }], placar: { 0: 3, 1: 2 }, rodada: 3 }, criadaEm: agora - 4 * 60000, iniciadaEm: agora - 4 * 60000, finalizadaEm: '', sessao: 'demo' });
+    var filas = [[22, 'e1', 6], [23, 'e1', 6], [24, 'e1', 6], [25, 'e1', 7], [26, 'e3', 8], [27, 'e3', 8], [28, 'e3', 9], [4, 'e5', 4], [7, 'e2', 5], [31, 'e2', 5], [32, 'e2', 6], [33, 'e6', 7], [34, 'e6', 7], [35, 'e9', 5], [36, 'e9', 5], [37, 'e9', 6], [38, 'e8', 3], [39, 'e8', 3], [40, 'e8', 3], [42, 'e7', 4]];
+    filas.forEach(function (x, i) {
+      R.insert('Fila', { id: 'fs' + i, estacaoId: x[1], pessoaId: 'p' + x[0], status: 'aguardando', entrouEm: agora - (30 - i) * 60000, por: 'jogador', rodada: x[2] });
+    });
+    function local(d) { var z = new Date(d); z.setSeconds(0, 0); var p = function (n) { return String(n).padStart(2, '0'); }; return z.getFullYear() + '-' + p(z.getMonth() + 1) + '-' + p(z.getDate()) + 'T' + p(z.getHours()) + ':' + p(z.getMinutes()); }
+    var ini = agora - 75 * 60000, fim = agora + 3 * 3600000;
+    R.setConfig({ inicio: local(ini), fim: local(fim), inicioMs: ini, fimMs: fim });
+    R.setSecret('SENHA_COORDENACAO', 'arcade127');
+  }
+  return R;
+})();
+</script>
+<script>
+{
+'use strict';
+// ================================================================ base
+const ICONS = {"celula":[".....pppppp","...ppggggggpp","..ppggggggggpp",".ppgggggggggPPp",".pggwgggggggggp",".pggggggpppgggp","ppgggggpppppggpp","ppgggggppwppggpp",".pggGGgpppppggp",".pggggggpppgggp",".ppggwgggggggpp","..ppggggggggpp","...ppggggggpp",".....pppppp"],"tecido":["ppggpppggpppggpp","pggggpggggpggggp","gggggggggggggggg","gggpggggpggggpgg","pggggpggggpggggp","ppggpppggpppggpp","ggpppggpppggpggp","gggpggggpggggggg","gggggggggggggggg","gpggggpgggggggpg","gggpggggpggggggg","ggpppggpppggpggp","pppppppppppppppp","pppppppppppppppp"],"femur":["..www",".wwwww",".wwgwww",".wwwwwww",".wwwwwwww","..w.wwwww",".....wwwww","......wwwww",".......wwwww",".......wwwwwwww","........wwwwwww",".........wwwwww","..........wwwpw","...........wwww"],"coracao":[".........gggg",".....gggg...g","....g..gg...g","...gpppgg...g","...ppppggpppp","..pppPPppppppp","..ppPPPPpppppp","..pppPPppppppp","..pppppppppppp","...ppwpppppppp","...pppppppppp","....pppppppp",".....pppppp","......pppp",".......pp"],"molecula":["..gggg.....gg","..gwgg....gggg","..gggg....gggg","..gggg.....ggw","......ppppw..w","......pwpp...w","......pppp...pp","......pppp..pppp","........w...pppp",".......ww....pp","......wwww","......wwww",".......ww"],"mitocondria":["......ppppppp","....pppgggggppp","...ppggggggpgpp","..ppgggpgggpgpp",".ppggggpgpgpgpp",".pgpgpgpgpgpgpp",".pgpgpgpgpggpp",".pgpgpgggpgpp",".pppgpgggppp","...ppppppp"],"atomo":["....g......g","...gggg..gggg","...gggggggggw","...gg..gg..gg","...g..gggg..g","..gggggggggggg","gggggg.pp.gggggg","gg..ggppppgg..gg","gw..ggppppgg..gg","gggggg.pp.gggggg","..gggggggggggg","...g..gggg..g","...gg..gg..gg","...gggggggggw","...gggg..gggg","....g......g"],"pulmoes":[".......gg",".......gg",".......gg",".......gg","...ppp.gg.ppp","..pppppggppppp",".ppppppggpppppp",".pppppgppgppppp",".ppppgppppgpppp",".pppGppppppGppp",".pppGppppppGppp",".ppGppppppppGpp",".ppGppppppppGpp","..ppppp..ppppp","...ppp....ppp"],"dna":[".......ggp","....ggwwwwwpp","..gg.........pp",".gg...........pp","..ggwwwwwwwwwpp","....gg.....pp",".......ggp",".....ppwwwgg","...pp.......gg","..pp.........gg","...ppwwwwwwwgg",".....pp...gg",".......ggp","....ggwwwwwpp","..gg.........pp",".gg...........pp"],"cromossomo":["..ppp......ggg","..pppp....gggg","..ppppp..ggggg","...pppp..gggg","...pppppggggg","....ppppgggg","....pppggggg",".....pwwwwg",".....pwwwwg","....pppggggg","....ppppgggg","...pppppggggg","...pppp..gggg","..ppppp..ggggg","..pppp....gggg","..ppp......ggg"],"bacteria":[".....ppppppp...g","...ppppggggpp.g","..ppggggggggpg",".ppgggggpgggp.g",".pgggpggggwpp..g",".pggggggggpp",".ppggggpppp",".pppppppp","p"],"torax":[".......gg",".....wwgwww","...ww..gg..ww","www....gg....ww","......wgww","..wwww.gg.wwww",".ww....gg....ww",".....wwgwww","...www.gg.www",".www...gg...www","......wgww","...www.gg.www","..w....gg....w",".......gg"],"ecg":[".pp.....g",".pppp...g","...p....g","........g",".......gg",".....g.gg....g","....gggggg..ggg","ggggg.gg.gggg.gg",".........gg",".........gg",".........g",".........g",".........g"],"alien":["...p.........p","....g.......g","....g.......g",".....ggggggg","...gggggggggg","..gggggggggggg","..ggkggggggkgg","..gkkwkggkwkkg",".ggkkkkggkkkkgg","..gggkggggkggg","..gggggggggggg","..gggggggggggg","...ggggGGgggg",".....gggggg"],"capelo":["......wwww","....wwwwwwww","..wwwwwwppwwww","..wwwwwwwppppw","....wwwwwwwwpp","....PPPPPPPP.p","....wwwwwwww.p","....wwwwwwww.p","....wwwwwwww.p","............ppp","............ppp"],"joystick":[".......pp","......pppp",".....ppwppp",".....pwwppp",".....pppppp",".....pppppp",".......gg",".......gg",".......gg","....gggggggg",".gggggggggggggg",".gkkkkkkkkkkkkg",".gkggkkggkkggkg",".gkggkkggkkggkg",".gkkkkkkkkkkkkg",".gggggggggggggg"],"coroa":["..p....pp....p","..gg...gg...gg","..gg...gg...gg","..gg.gggggg.gg","..gggggggggggg","..gg.g.gg.g.gg","..gggggggggggg","..gggggggggggg","..ggppgwwgppgg","..gggggggggggg","..gggggggggggg","..GGGGGGGGGGGG"],"foguete":[".......ww","......wwww","......wwww",".....wwwwww",".....wwppww",".....wwppww",".....wwwwww",".....wwwwww",".....wwwwww","...pppwwwwppp","...pppwwwwppp","...pppwwwwppp","...pppGGGGppp","......gggg","......pggp",".......gg"],"espadas":[".w............w","..w..........w","...w........w","....w......w",".....w....w","......w..w",".......ww",".......ww","......g..w...g",".....g....w.g","....p......p","...p......g.p","..p......g...p"],"estrela":[".......gg",".......gg","......gggg",".gggggggggggggg","..gggggggggggg","...gggggggggg",".....gggggg",".....gggggg","....gggggggg","....ggg..ggg","....gg....gg"],"trofeu":["....ggggggggg",".gggggggggggggg",".g..ggwwgggg..g",".g..ggwwgggg..g",".gggggwwggggggg","....ggggggggg","....gggggggg",".....gggggg",".......gg",".......gg",".......gg","....GggggggG","....GGGGGGGG","....GGGGGGGG"],"coracaozinho":[".pp...pp","pppp.pppp","ppppppppp","ppppppppp",".ppppppp","..ppppp","...ppp","....p"]};
+ICONS.seta = ['...g...', '..ggg..', '.ggggg.', 'ggggggg', '..ggg..', '..ggg..'];
+const PAL = { g: '#8CF53C', G: '#3f7a17', p: '#FF1F7A', P: '#a8104d', w: '#ffffff', k: '#000000', y: '#FFD23C', b: '#3CC8FF', o: '#FF8A1F', n: '#966032', s: '#F2C29B', r: '#E8253A', d: '#787878', v: '#9B5CFF' };
+const AVS = {"dado":["................","..wwwwwwwwwwwP..",".wwwwwwwwwwwwwP.",".wwkkwwwwwkkwwP.",".wwkkwwwwwkkwwP.",".wwwwwwwwwwwwwP.",".wwwwwkkwwwwwwP.",".wwwwwkkwwwwwwP.",".wwwwwwwwwwwwwP.",".wwwwwwwwwwwwwP.",".wwkkwwwwwkkwwP.",".wwkkwwwwwkkwwP.",".wwwwwwwwwwwwwP.",".PwwwwwwwwwwwPP.","..PPPPPPPPPPPP..","................"],"carta":["....wwwwwwwwd...","...wppwwwwwwwd..","...wpwwwwwwwwd..","...wwwwwwwwwwd..","...wwwwwwwwwwd..","...wwwwwwwwwwd..","...wwwppwppwwd..","...wwpppppppwd..","...wwpppppppwd..","...wwwpppppwwd..","...wwwwpppwwwd..","...wwwwwpwwwwd..","...wwwwwwwwpwd..","...wwwwwwwppwd..","...dwwwwwwwwdd..","....ddddddddd..."],"pino":["................","......gggg......",".....ggwggg.....",".....gwgggg.....",".....gggggg.....","......gggg......","......gggg......","......gggg......",".....gggggg.....",".....gggggg.....","....gggggggg....","....gggggggg....","....gggggggg....","..GggggggggggG..","..GGGGGGGGGGGG..","..GGGGGGGGGGGG.."],"controle":["................","................","................","................",".dddddddddddddd.","ddwwwwwwwwwwwwdd","dwwwwwwwwwwwwwwd","dwwkwwwwwwwpwwwd","dwkkkwddddbwgwwd","dwkkkwwwwwwywwwd","dwwkwwwwwwwwwwwd","wwwwwwwwwwwwwwwd","wwwwwwddddwwwww.",".wwww.....wwwww.","..ww........w...","................"],"robo":["......ppp.......","......ppp.......",".......dd.......","...dddddddddd...","..ddwwwwwwwwdd..","..dwwwwwwwwwwd..","dddwgggwwgggwddd","dddwgkgwwgkgwddd","dddwgggwwgggwddd","dddwwwwwwwwwwddd","..dwwdwdwddwwd..","..dwwddddddwwd..","..ddwwwwwwwwdd..","...dddddddddd...",".....dddddd.....",".....dddddd....."],"ninja":["................",".....kkkkkk.....","....kvvvvvvk....","...kvvvvvvvvk...","..ppppppppppppp.",".kvvvvvvvvvvvvp.",".ksssssssssssspp",".ksskwksskwksspp",".ksskkksskkksskp",".ksssssssssssskp",".kvvvvvvvvvvvvk.","..kvvvvvvvvvvk..","...kvvvvvvvvk...","....kvvvvvvk....",".....kkkkkk.....","................"],"mago":["................",".......vv.......","......vvvv......","......vyvv......",".....vvvvvv.....",".....vvvvvv.....","....vyvvvvyv....","...vvvvvvvvvv...",".vvvvvvvvvvvvvv.",".vvvvvvvvvvvvvv.","....skssssks....","...wwwwwwwwww...","...wwwppppwww...",".....wwwwww.....","......wwww......",".......ww......."],"cavaleiro":["........p..p....","........p.ppp...","........ppp.....","....ddddppdd....","...ddwwwwwwdd...","...dwwwwwwwwd...","...dwwwwwwwwd...","...dkkkkkkkkd...","...dkkkkkkkkd...","...dwwwddwwwd...","...dwwwddwwwd...","...dwwwddwwwd...","...dddddddddd...","...dddddddddd...","....dddddddd....","................"],"gato":["................",".w............w.",".ww.........www.",".wwww.wwww.wwww.","..wpwwwwwwwwpw..","..wwwwwwwwwwww..","..wwwwwwwwwwww..","..wwwwwwwwwwww..","..wwgkgwwwgkgw..","..wwgggwwwgggw..","ddwwwwwwwwwwwwdd","..ddwwwwpwwwwdd.","...wwwwkwkwww...","....wwwwwwww....","......wwww......","................"],"sapo":["................","................","..gggg....gggg..",".ggwwgg..ggwwgg.",".gwwwwg..gwwwwg.",".gwwkwggggwwkwg.",".ggwkggggggwkgg.","..gggggggggggg..",".gggggggggggggg.",".gpggggggggggpg.",".gggggggggggggg.",".ggGGGGGGGGGGgg.","..gggppppppggg..","...gggggggggg...",".....gggggg.....","................"],"caveira":["..pppppppppppp..",".pppppppppppppp.",".pppwpppppppppp.",".ppppppppppppwpp","..wwwwwwwwwwww.p","..wwwwwwwwwwww.p","..wwwkwwwwkwww.p","..wwkkkwwkkkww..","..wwkkkwwkkkww..","..wwwkwwwwkwww..","...wwwwwkwwww...","....wwwwwwww....",".....wwwwww.....",".....wkwkww.....",".....wkwkww.....",".....wkwkww....."],"astronauta":["................","....wwwwwwww....","...wwwwwwwwww...","..wwwwkkkkwwww..",".wwwwkggkkkwwww.",".wwwkggkkkkkwww.",".wwkkgkkkkkkkww.",".wwkkkkkkkkkkww.",".dwkkkkkkkkkkwd.",".wwwkkkkkkkbwww.",".wwwwkkkkkkwwww.",".wwwwwkkkkwwwww.","..wwwwwwwwwwww..","...wwwwwwwwww...","...wwwppppwww...","...wwwwwwwwww..."],"dino":["................",".....ggggggggg..","....gggwggggggg.","....gggkggggggg.","....ggggggggggg.","....ggggggggggg.","....ggggggGGGGG.","....gggggggwgwg.","....gggggggggg..",".ggggggggggg....",".gggggGggggg....","....gggggg.g....","....ggGggg......","...pgggggg......","....gggggg......","....gggggg......"],"polvo":["................","....pppppppp....","...pppppppppp...","...pppppppppp...","..ppwwwppwwwpp..","..ppwwwppwwwpp..","..ppwwkppwwkpp..","...pppppppppp...","...pppppPpppp...","..p.pppppppp.p..","..p..p..p..p.p..","..p..p..p..p.p..","...p..pp..p.p...","...p..pp..p.p...","...p..pp..p.p...","...p..pp..p.p..."],"coruja":["................",".n............n.",".nn..........nn.","..nnnnnnnnnnnn..","..nnwwnnnnwwnn..","..nwwwwnnwwwwn..","..wwkkwwwwkkww..",".nwwkkwwwwkkwwn.",".nnwwwwnnwwwwnn.",".nnnwwnyynwwnnn.",".nnnnnnnynnnnnn.","..nnnnoooonnnn..","..nnnoooooonnn..","...nnonononnn...","....nnoooonn....","................"],"cerebro":["................","................","....ppppPppp....","..pppPppPppwpp..","..pppPPpPppppp..",".pppwpPpPpPpppp.",".ppPppppPppPPpp.",".pppPPppPppppPp.",".pppppPpPpppppp.",".pppppppPppPPpp.","..ppPPPPPpPPpp..","..ppppppPppppp..","....ppppPppp....","........Ppp.....",".........pp.....",".........pp....."],"virus":["................","................","........p.......","...p..ggGg...p..","....GgggGgggG...","....gGgggggG....","...gggggggggg...","...ggwkggwkgg...","..pGGkkggkkgGGp.","...gggggggggg...","....ggkkkkgg....","....gGgggggG....","....G.ggGg..G...","...p....G....p..","........p.......","................"],"dente":["................","...wwwwwwwwww...","..wgwwwwwwwwww..","..wwwwwwwwwwww..","..wwkkwwwwkkww..","..wwkkwwwwkkww..","..wwwwwwwwwwww..","..wwwwppppwwww..","..wwwwwwwwwwww..","...wwwwwwwwww...","...www...www....","...www...www....","....ww....ww....","....w.....w.....","................","................"],"et":["...gg.......gg..","....ggggggggg...","...gggggggggg...","..gggggggggggg..","..gggggggggggg..",".gggggggggggggg.",".gggggggggggggg.",".ggkwkkggkwkkgg.",".ggkkkkggkkkkgg.","..gggggggggggg..","..gggggggggggg..","...gggggggggg...",".....ggGGgg.....","......gggg......",".......gg.......","................"],"goblin":["................","................","......GG........","......GGGG......","G...GGGGGGGG...G",".G..GGGGGGGG..G.","..GGGyyGGyyGGG..","..GGyykyyykyGG..","...GGyyGGyyGG...","...GGGGGgGGGG...","...GGGGGGGGGG...","....Gkwkwkwk....","....Gkkkkkkk....","......GGGG......","................","................"],"fantasma":["................",".....wwwwww.....","...wwwwwwwwww...","...wwwwwwwwww...","..wwwwwwwwwwww..","..wwkkkwwkkkww..","..wwkkkwwkkkww..","..wwkkkwwkkkwww.","..wwwwwwwwwwwww.","..wwwwwppwwwwww.","..wwwwwppwwwwww.","..wwwwwppwwwwww.","..wwwwwwwwwwwww.","..wwwwwwwwwwwww.","....ww..ww..ww..","................"],"monstro":["................","................",".v...vvvvv...v..","...vvvvvvvvv....","...vvvwwwwvvv...","..vvvwwwwwwvvv..",".vvvvwwwkwwvvvv.",".vvvvwwkkkwvvvv.","vvvvvwwwkwwvvvvv","vvvvvvwwwwvvvvvv","vvvvvvvvvvvvvvvv",".vvvkwkkkkwkvvv.","..vvkkkkkkkkvv..","...vkkkppkkkv...","....vvvvvvvv....","......vvvv......"]};
+Object.assign(ICONS, AVS);
+const PADRAO = ['et', 'goblin', 'fantasma', 'monstro'];
+const FIGS = Object.keys(AVS);
+const FOTO = {};
+const ICON_NOMES = { celula: 'Célula', tecido: 'Tecido de células', femur: 'Fêmur', torax: 'Caixa torácica', coracao: 'Coração', molecula: 'Molécula', mitocondria: 'Mitocôndria', atomo: 'Átomo', pulmoes: 'Pulmões', dna: 'DNA', cromossomo: 'Cromossomo', bacteria: 'Bactéria', ecg: 'ECG', alien: 'Alien (forasteiros)', capelo: 'Capelo (professores)', joystick: 'Joystick', estrela: 'Estrela', trofeu: 'Troféu', coroa: 'Coroa' };
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = GSCore.norm;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('gs127_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('gs127_' + k, JSON.stringify(v)); } catch (e) { } },
+  del(k) { try { localStorage.removeItem('gs127_' + k); } catch (e) { } }
+};
+const GAS = !!(window.google && google.script && google.script.run);
+const API_URL = /^https:\/\//.test(String(window.GS_API_URL || '')) ? String(window.GS_API_URL).trim() : '';
+const ICC = {};
+function ic(n, s = 32, cls = '') {
+  const k = n + '|' + s + '|' + cls; if (ICC[k]) return ICC[k];
+  const g = ICONS[n] || ICONS.joystick, H = g.length, W = Math.max(...g.map(r => r.length));
+  let r = '';
+  g.forEach((row, y) => { let x = 0; while (x < row.length) { const c = row[x]; if (!PAL[c]) { x++; continue; } let e = x; while (e < row.length && row[e] === c) e++; r += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${PAL[c]}"/>`; x = e; } });
+  return ICC[k] = `<svg class="ic ${cls}" viewBox="0 0 ${W} ${H}" width="${s}" height="${Math.round(s * H / W)}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+function av(p, s = 40) {
+  p = p || {}; const a = String(p.avatar || '');
+  if (a === 'nova' && S.fotoNova) return `<img class="avt" src="${S.fotoNova}" width="${s}" height="${s}" alt="">`;
+  if (a.startsWith('foto') && FOTO[p.id] && FOTO[p.id].v === a) return `<img class="avt" src="${FOTO[p.id].d}" width="${s}" height="${s}" alt="">`;
+  const k = a.startsWith('f:') && ICONS[a.slice(2)] ? a.slice(2) : PADRAO[Math.abs(hash(p.id || p.nome || 'x')) % PADRAO.length];
+  return `<span class="avt fig" style="width:${s}px;height:${s}px">${ic(k, Math.round(s * .78))}</span>`;
+}
+async function carregarFotos() {
+  const falta = S.e.pessoas.filter(p => String(p.avatar).startsWith('foto') && (!FOTO[p.id] || FOTO[p.id].v !== p.avatar));
+  if (!falta.length) return;
+  falta.forEach(p => { const c = LS.get('foto_' + p.id, null); if (c && c.v === p.avatar) FOTO[p.id] = c; });
+  const ids = falta.filter(p => !FOTO[p.id] || FOTO[p.id].v !== p.avatar).map(p => p.id);
+  if (!ids.length) return renderSeguro();
+  try {
+    const r = await api('fotos', { ids });
+    falta.forEach(p => { if (r[p.id]) { FOTO[p.id] = { v: p.avatar, d: r[p.id] }; LS.set('foto_' + p.id, FOTO[p.id]); } });
+    renderSeguro();
+  } catch (e) { }
+}
+function chaveAparelho() {
+  let k = LS.get('chave', null);
+  if (!k) { const A = 'abcdefghijkmnpqrstuvwxyz23456789'; k = ''; const a = new Uint32Array(24); try { crypto.getRandomValues(a); } catch (e) { a.forEach((_, i) => a[i] = Math.random() * 1e9); } a.forEach(n => k += A[n % A.length]); LS.set('chave', k); }
+  return k;
+}
+function logoHTML() {
+  return `<span class="lt"><i class="bar g"></i><span class="t t1">GAME</span><i class="bar p"></i><span class="t t2">STATION</span><span class="t t3">127</span><i class="bar g"></i></span>${ic('joystick', 0)}`;
+}
+function logo(s) { return `<span class="logo" style="--s:${s}px">${logoHTML().replace('width="0" height="0"', `width="${s * 6.4}" height="${s * 6.4}"`)}</span>`; }
+const pad = n => String(n).padStart(2, '0');
+const hhmm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dataCurta = t => new Date(t).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+function fmtCd(ms) { ms = Math.max(0, ms); const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (d ? d + 'D ' : '') + pad(h) + ':' + pad(m) + ':' + pad(x); }
+function ha(t) { const m = Math.round((agora() - t) / 60000); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)}h${pad(m % 60)}`; }
+function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
+function primeiro(n) { return String(n || '').split(' ')[0]; }
+
+// ================================================================ estado
+const S = {
+  e: null, view: null, jog: LS.get('jogador', null), ses: LS.get('sessao', null), adm: null,
+  ctab: LS.get('ctab', 'evento'), est: LS.get('estSel', null), rasc: {}, plac: {}, fin: {},
+  off: 0, upd: 0, prox: 0, busca: '', buscaFila: '', rk: '', pbusca: '', meus: null, abertos: new Set(), som: LS.get('som', false),
+  online: true, timer: null
+};
+let PM = {}, GM = {}, EM = {};
+const agora = () => Date.now() + S.off;
+const cfg = () => S.e ? S.e.config : GSCore.CONFIG_PADRAO;
+const pessoa = id => PM[id], grupo = id => GM[id], estacao = id => EM[id];
+function fase() { const c = cfg(), t = agora(); return { antes: +c.inicioMs && t < +c.inicioMs, depois: +c.fimMs && t > +c.fimMs }; }
+function papel() { return S.ses ? S.ses.papel : null; }
+function ehCoord() { return papel() === 'coordenacao'; }
+
+// ================================================================ api
+function api(acao, dados) {
+  return new Promise((ok, ko) => {
+    const ses = S.ses ? S.ses.sessao : '';
+    if (GAS) {
+      google.script.run
+        .withSuccessHandler(r => { let o; try { o = JSON.parse(r); } catch (e) { return ko(new Error('Resposta inválida do servidor.')); } o.ok ? ok(o.dados) : ko(new Error(o.erro)); })
+        .withFailureHandler(e => ko(new Error((e && e.message) || 'Falha de conexão.')))
+        .api(acao, JSON.stringify(dados || {}), ses);
+    } else if (API_URL) {
+      fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao, dados: dados || {}, sessao: ses }), redirect: 'follow' })
+        .then(r => r.json())
+        .then(o => o.ok ? ok(o.dados) : ko(new Error(o.erro)))
+        .catch(() => ko(new Error('Falha de conexão com o placar.')));
+    } else {
+      setTimeout(() => {
+        try { const r = GSCore.executar(DemoRepo, acao, JSON.parse(JSON.stringify(dados || {})), ses); if (!GSCore.ehLeitura(acao)) DemoRepo.salvar(); ok(r == null ? r : JSON.parse(JSON.stringify(r))); }
+        catch (e) { ko(e); }
+      }, 160);
+    }
+  });
+}
+let ocup = 0;
+function busy(on) { ocup += on ? 1 : -1; $('#busy').className = ocup > 0 ? 'on' : ''; }
+async function fazer(nome, dados, okMsg) {
+  busy(true);
+  try { const r = await api(nome, dados); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, 'erro'); if (/Sessão inválida/.test(e.message)) sairSessao(true); throw e; }
+  finally { busy(false); }
+}
+function indexar() {
+  PM = {}; GM = {}; EM = {};
+  S.e.pessoas.forEach(p => PM[p.id] = p); S.e.grupos.forEach(g => GM[g.id] = g); S.e.estacoes.forEach(e => EM[e.id] = e);
+}
+async function atualizar(silencioso) {
+  try {
+    const t0 = Date.now();
+    const est = await api('estado');
+    const ant = S.e;
+    S.e = est; S.off = est.agora - Math.round((t0 + Date.now()) / 2); S.upd = Date.now(); S.online = true;
+    indexar();
+    if (S.jog && !PM[S.jog]) { S.jog = null; LS.del('jogador'); }
+    checarAvisos();
+    checarTop10(ant);
+    renderSeguro();
+    carregarFotos();
+  } catch (e) {
+    S.online = false; status();
+    if (!silencioso) toast('Sem conexão com o placar. Tentando de novo…', 'erro');
+  }
+}
+function intervalo() { const c = cfg(); return (S.view === 'ranking' ? +c.rankingSeg || 30 : +c.atualizacaoSeg || 30) * 1000; }
+function agendar() {
+  clearTimeout(S.timer);
+  const ms = intervalo(); S.prox = Date.now() + ms;
+  S.timer = setTimeout(async () => { await atualizar(true); if (S.view === 'perfil') carregarMeus(true); agendar(); }, ms);
+}
+
+// ================================================================ ui util
+function toast(msg, tipo) {
+  const d = document.createElement('div'); d.textContent = msg; if (tipo) d.className = tipo;
+  $('#toast').appendChild(d); setTimeout(() => d.remove(), tipo === 'erro' ? 5200 : 3200);
+}
+function modal(html, fechavel = true) {
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbg" ${fechavel ? 'data-a="fecharModal"' : ''}></div><div class="mbox cx pk"><div class="in">${html}</div></div>`;
+  m.hidden = false;
+  const f = m.querySelector('input,button.btn'); if (f) setTimeout(() => f.focus(), 30);
+}
+function fecharModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+let confRes = null;
+function confirmar(msg, ok = 'CONFIRMAR', perigo = false) {
+  return new Promise(res => {
+    confRes = res;
+    modal(`<p style="font-size:17px;font-weight:600">${msg}</p><div class="row" style="margin-top:16px"><button class="btn ${perigo ? 'pk' : ''}" data-a="confOk">${ok}</button><button class="btn gh" data-a="confNo">VOLTAR</button></div>`);
+  });
+}
+function status() {
+  const dot = $('#dot'), tx = $('#stx'); if (!dot) return;
+  dot.className = 'dot' + (S.online ? '' : ' off');
+  const falta = Math.max(0, Math.round((S.prox - Date.now()) / 1000));
+  let quem = S.jog && pessoa(S.jog) ? primeiro(pessoa(S.jog).nome) : '';
+  if (S.ses) quem = (quem ? quem + ' · ' : '') + (ehCoord() ? 'COORD.' : 'REPRES.');
+  tx.textContent = (S.online ? 'AO VIVO' : 'OFFLINE') + (S.e ? ' · ' + falta + 's' : '') + (quem ? ' · ' + quem.toUpperCase() : '');
+}
+
+// ================================================================ som
+const SOM = {
+  ctx: null,
+  liga() { try { if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); } if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { } },
+  nota(f, t, d, tipo = 'square', v = .07) {
+    const c = this.ctx; if (!c) return;
+    const o = c.createOscillator(), g = c.createGain(); o.type = tipo; o.frequency.value = f;
+    g.gain.setValueAtTime(v, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + t + d);
+    o.connect(g); g.connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + d + .02);
+  },
+  seq(ns, passo = .09) { this.liga(); if (!this.ctx) return; ns.forEach((f, i) => f && this.nota(f, i * passo, passo * 1.6)); },
+  top10() { this.seq([523, 659, 784, 1047, 0, 784, 1047], .08); },
+  vitoria() { this.seq([392, 523, 659, 784, 0, 659, 784, 1047, 1047, 1319], .11); this.nota(131, 0, 1.2, 'triangle', .1); },
+  aviso() { this.seq([880, 0, 880, 0, 1175], .1); },
+  clique() { this.seq([660], .03); }
+};
+
+// ================================================================ avisos do jogador
+// ---- tempos: média real (partida + espera) quando já há partidas suficientes
+function tReal(e) { return cfg().tempoAutomatico && e.tempoReal ? e.tempoReal : null; }
+function ciclo(e) { const t = tReal(e); return t ? t.ciclo : e.tempoMedio; }
+const fmtMin = x => String(Math.round(x * 10) / 10).replace('.', ',');
+function chipTempo(e) { const t = tReal(e); return `<span class="chip pk" title="${t ? `Média real de ${t.n} partidas: ${fmtMin(t.dur)} min de jogo + ${fmtMin(t.espera)} min de troca` : 'Tempo estimado pela coordenação'}">~${fmtMin(ciclo(e))} MIN${t ? ' · REAL' : ''}</span>`; }
+// ---- rodadas: nº da partida, horário previsto e vagas
+function baseRod(e) {
+  const at = S.e.partidasAtivas[e.id], t = agora();
+  if (at) {
+    const tr = tReal(e), dur = tr ? tr.dur : e.tempoMedio, esp = tr ? tr.espera : 0;
+    const resto = (at.status === 'finalizada' ? 1 : Math.max(1, dur - (t - at.iniciadaEm) / 60000)) + esp;
+    return { r0: (at.dados && at.dados.rodada ? at.dados.rodada : e.proxRodada - 1) + 1, t0: t + resto * 60000, emJogo: at };
+  }
+  return { r0: e.proxRodada, t0: Math.max(t, +cfg().inicioMs || 0) };
+}
+function horaRodada(e, r) { const b = baseRod(e); return b.t0 + Math.max(0, r - b.r0) * ciclo(e) * 60000; }
+function inscritos(e, r) { return S.e.fila.filter(f => f.estacaoId === e.id && f.status === 'aguardando' && f.rodada === r).sort((a, b) => a.entrouEm - b.entrouEm); }
+function rodadasAbertas(e) {
+  const n = +cfg().rodadasAbertas || 12, out = [];
+  for (let r = e.proxRodada; r < e.proxRodada + n; r++) { const ins = inscritos(e, r); out.push({ r, hora: horaRodada(e, r), ins, vagas: Math.max(0, e.capacidade - ins.length) }); }
+  return out;
+}
+function primeiraVaga(e) { return rodadasAbertas(e).find(x => x.vagas > 0); }
+function previsao(e, f) {
+  const b = baseRod(e), hora = horaRodada(e, f.rodada);
+  return { hora, min: Math.max(0, Math.round((hora - agora()) / 60000)), proxima: f.rodada <= b.r0, atrasado: f.rodada < e.proxRodada };
+}
+function checarAvisos() {
+  if (!S.jog || !S.e) return;
+  const vistos = LS.get('avisos', []);
+  for (const f of S.e.fila.filter(x => x.pessoaId === S.jog)) {
+    const e = estacao(f.estacaoId); if (!e) continue;
+    if (f.status === 'jogando' && !vistos.includes('v' + f.id)) {
+      vistos.push('v' + f.id); LS.set('avisos', vistos.slice(-80));
+      avisar(`<div style="text-align:center;display:grid;gap:14px;justify-items:center">${ic(e.icone, 72, 'bate')}<p class="px" style="font-size:clamp(20px,6vw,30px);color:var(--p);margin:0">É SUA VEZ!</p><p style="font-size:18px;font-weight:700">Vá agora para a <b style="color:var(--g)">Estação ${e.numero} · ${esc(e.disciplina)}</b><br>${esc(e.nomeJogo)} · partida ${f.rodada}</p><button class="btn pk" data-a="fecharModal">ESTOU INDO!</button></div>`);
+      return;
+    }
+    if (f.status === 'aguardando') {
+      const pv = previsao(e, f);
+      if ((pv.proxima || pv.min <= +cfg().avisoMinutos) && !vistos.includes('p' + f.id)) {
+        vistos.push('p' + f.id); LS.set('avisos', vistos.slice(-80));
+        avisar(`<div style="text-align:center;display:grid;gap:14px;justify-items:center">${ic(e.icone, 64, 'bate')}<p class="px" style="font-size:clamp(16px,5vw,24px);color:var(--g);margin:0">PREPARE-SE!</p><p style="font-size:17px;font-weight:600">Sua <b style="color:var(--p)">partida ${f.rodada}</b> na <b>Estação ${e.numero} · ${esc(e.disciplina)}</b> está chegando.<br>Previsão: <b>${pv.atrasado ? 'agora!' : hhmm(pv.hora)}</b>.</p><p class="mut sm">Fique por perto da estação.</p><button class="btn" data-a="fecharModal">OK, VOU FICAR PERTO</button></div>`);
+        return;
+      }
+    }
+  }
+}
+function avisar(html) { modal(html); SOM.aviso(); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) { } }
+
+// ================================================================ ranking: frases, rixas, top 10
+function disparou(r) { return (r.recentes >= 10 && (r.delta === null ? r.rank <= 10 : r.delta >= 2)) || r.delta >= 3; }
+function rixas() {
+  const R = S.e.ranking.slice(0, 10), d = +cfg().rixaDiferenca || 2, out = [];
+  for (let i = 0; i < R.length - 1 && out.length < 3; i++) {
+    const a = R[i], b = R[i + 1], dif = a.total - b.total;
+    if (dif <= d && a.total > 0 && !out.some(x => x[0] === a || x[1] === a)) out.push([a, b, dif]);
+  }
+  return out;
+}
+function frases() {
+  const R = S.e.ranking, out = [], bk = Math.floor(agora() / 300000);
+  const pick = (arr, seed) => arr[Math.abs(hash(seed + bk)) % arr.length];
+  if (R[0]) out.push({ i: 'coroa', t: pick(['{n} segura a coroa com {p} pts', 'Todo mundo atrás de {n}!', '{n} lidera o arcade', 'Reverência para {n}, nº 1'], R[0].nome).replace('{n}', R[0].nome).replace('{p}', R[0].total) });
+  R.slice(0, 25).forEach(r => {
+    const n = r.nome;
+    if (disparou(r)) out.push({ i: 'foguete', t: pick(['{n} disparou!', '{n} ligou o turbo', 'Alguém segura {n}! +{r} pts', '{n} decolou rumo ao topo', '{n} pegou o power-up'], n).replace('{n}', n).replace('{r}', r.recentes) });
+    else if (r.delta > 0) out.push({ i: 'seta', t: pick(['{n} subiu {d} posição(ões)', '{n} está escalando o ranking', '{n} avançou para o #{k}'], n).replace('{n}', n).replace('{d}', r.delta).replace('{k}', r.rank) });
+    else if (r.delta < 0 && r.rank <= 15) out.push({ i: 'coracaozinho', t: pick(['{n} está recarregando as vidas', '{n} só está pegando impulso', 'Respawn em andamento para {n}', '{n} guardou energia pro próximo jogo'], n).replace('{n}', n) });
+    else if (r.delta === null && r.rank <= 10) out.push({ i: 'estrela', t: '{n} estreou direto no TOP 10!'.replace('{n}', n) });
+  });
+  rixas().forEach(([a, b, d]) => out.push({ i: 'espadas', t: pick(['RIXA! {a} × {b} separados por {d}', 'Duelo de titãs: {a} vs {b}', '{a} e {b} não se largam ({d} de diferença)'], a.nome + b.nome).replace('{a}', a.nome).replace('{b}', b.nome).replace('{d}', d + ' pt' + (d === 1 ? '' : 's')) }));
+  const g0 = S.e.grupoTotais[0]; if (g0 && g0.total > 0 && grupo(g0.grupoId)) out.push({ i: grupo(g0.grupoId).icone, t: `${grupo(g0.grupoId).nome} lidera entre os grupos com ${g0.total} pts` });
+  const ult = S.e.recentes[0]; if (ult) out.push({ i: 'estrela', t: `${ult.nome} +${ult.pontos} na ${estacao(ult.estacaoId) ? 'Estação ' + estacao(ult.estacaoId).numero : 'coordenação'}` });
+  if (!out.length) out.push({ i: 'joystick', t: 'Insira sua ficha: o placar começa no primeiro jogo!' });
+  return out;
+}
+function checarTop10(ant) {
+  const top = S.e.ranking.slice(0, 10).filter(r => r.total > 0).map(r => r.pessoaId);
+  const prev = LS.get('top10', null);
+  LS.set('top10', top);
+  if (!prev || !ant || S.view !== 'ranking') return;
+  const novos = top.filter(id => !prev.includes(id));
+  if (!novos.length) return;
+  const nomes = novos.map(id => (pessoa(id) || {}).nome).filter(Boolean);
+  const el = document.createElement('div'); el.className = 'alerta';
+  el.innerHTML = `<span style="color:var(--g)">${esc(nomes.join(' e '))}</span><br>ENTROU NO TOP 10!`;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 6000);
+  const ult = LS.get('ultSom', 0), gap = (+cfg().somIntervaloMin || 10) * 60000;
+  if (S.som && Date.now() - ult >= gap) { SOM.top10(); LS.set('ultSom', Date.now()); }
+}
+
+// ================================================================ views
+const V = {};
+const NEEDS = { inicio: () => S.jog, perfil: () => S.jog, estacao: () => S.ses, config: () => ehCoord() };
+
+V.login = () => {
+  const c = cfg();
+  return `<section class="hero">${logo(clampS())}<p class="sub">${esc(c.subtitulo)}</p>${cdHTML()}</section>
+  <section class="cx"><div class="in">
+    <h2>QUEM ESTÁ JOGANDO?</h2>
+    <label class="f" for="busca">Comece a digitar seu nome</label>
+    <input id="busca" data-in="buscaNome" autocomplete="off" autocapitalize="words" placeholder="Ex.: Maria Clara" value="${esc(S.busca)}" style="margin-top:6px;font-size:18px">
+    <div class="sug" id="sug">${sugestoes()}</div>
+    ${c.autoCadastro ? `<p class="mut sm" style="margin-top:14px">Não achou seu nome? <button class="lnk" data-a="ir" data-v="cadastro">Cadastre-se como Forasteiro ou Professor</button></p>` : ''}
+  </div></section>
+  <div class="row c"><button class="btn gh" data-a="ir" data-v="ranking">${ic('trofeu', 20)} Ranking</button><button class="btn gh" data-a="ir" data-v="regras">${ic('estrela', 20)} Regras dos jogos</button></div>
+  <p class="pe"><button class="lnk" data-a="ir" data-v="token">Sou representante (tenho um token)</button> &nbsp;·&nbsp; <button class="lnk" data-a="ir" data-v="coord">Coordenação</button></p>`;
+};
+function clampS() { return Math.max(6, Math.min(13, Math.floor(window.innerWidth / 52))); }
+function cdHTML(mini) { return `<div class="cd ${mini ? 'mini' : ''}" data-cd><div class="cdl" data-cdl>…</div><div class="cdd px" data-cdd>--:--:--</div><div class="cds" data-cds></div></div>`; }
+function sugestoes() {
+  if (!S.e) return `<p class="mut">Carregando a lista…</p>`;
+  const q = N(S.busca); if (q.length < 2) return `<p class="mut sm">Digite pelo menos 2 letras. A lista vai filtrando sozinha.</p>`;
+  const ps = q.split(' ');
+  const r = S.e.pessoas.filter(p => { const n = N(p.nome); return ps.every(x => n.includes(x)); })
+    .sort((a, b) => (N(b.nome).startsWith(q) - N(a.nome).startsWith(q)) || a.nome.localeCompare(b.nome)).slice(0, 8);
+  if (!r.length) return `<div class="vazio">Ninguém com esse nome. Confira a grafia${cfg().autoCadastro ? ' ou cadastre-se abaixo' : ''}.</div>`;
+  return r.map(p => { const g = grupo(p.grupoId); return `<button data-a="escolherJog" data-id="${esc(p.id)}">${av(p, 38)}<span><b>${esc(p.nome)}</b><small>${esc(g ? g.nome : '')}</small></span></button>`; }).join('');
+}
+
+V.inicio = () => {
+  const p = pessoa(S.jog);
+  if (!p) return `<div class="vazio">Jogador não encontrado. <button class="lnk" data-a="trocarJog">Entrar de novo</button></div>`;
+  const r = S.e.ranking.find(x => x.pessoaId === p.id), g = grupo(p.grupoId);
+  const minhas = S.e.fila.filter(f => f.pessoaId === p.id), lim = +cfg().maxFilasPorJogador || 0, fs = fase();
+  return `<section class="cx"><div class="in">
+    <div class="pl"><button class="avb" data-a="ir" data-v="perfil" aria-label="Meu perfil">${av(p, 64)}</button><div><div class="lbl">PLAYER 1</div><h2 class="nm">${esc(p.nome)}</h2><div class="mut sm">${esc(g ? g.nome : 'Sem grupo')}</div>${p.frase ? `<div class="fr">“${esc(p.frase)}”</div>` : ''}</div><button class="btn sm gh" data-a="ir" data-v="perfil">Perfil</button></div>
+    <div class="stats"><div><b class="px">${r ? r.total : 0}</b><span>PONTOS</span></div><div><b class="px">${r ? '#' + r.rank : '--'}</b><span>POSIÇÃO</span></div><div><b class="px">${r ? r.partidas : 0}</b><span>PARTIDAS</span></div></div>
+  </div></section>
+  ${fs.antes || fs.depois ? `<section>${cdHTML()}</section>` : ''}
+  ${minhas.length ? `<section><h2>MINHAS PARTIDAS</h2><div class="grid">${minhas.sort((a, b) => horaRodada(estacao(a.estacaoId), a.rodada) - horaRodada(estacao(b.estacaoId), b.rodada)).map(cardMinhaFila).join('')}</div></section>` : ''}
+  <section><div class="hrow"><h2>ESTAÇÕES</h2><span class="mut sm">Você está em ${minhas.length}${lim ? '/' + lim : ''} partida(s)</span></div>
+    ${fs.depois ? `<p class="aviso">O arcade terminou. Confira o ranking final!</p>` : fs.antes && !cfg().filaAntesDoInicio ? `<p class="aviso">As inscrições abrem quando o arcade começar. Enquanto isso, leia as regras e monte seu perfil.</p>` : `<p class="mut sm">Escolha a estação e o número da partida que quer jogar — dá para combinar com os amigos e entrar na mesma. Quando estiver chegando a sua vez, um aviso aparece nesta tela (deixe-a aberta).</p>`}
+    <div class="grid g3">${S.e.estacoes.filter(e => e.ativo).map(e => cardEst(e, minhas, lim, fs)).join('')}</div></section>`;
+};
+function cardMinhaFila(f) {
+  const e = estacao(f.estacaoId); if (!e) return '';
+  if (f.status === 'jogando') return `<div class="cx hot"><div class="in"><div class="mf">${ic(e.icone, 44, 'bate')}<div class="tx"><div class="big pulse">É SUA VEZ!</div><b>Estação ${e.numero} · ${esc(e.disciplina)}</b> — ${esc(e.nomeJogo)} · partida ${f.rodada}</div></div></div></div>`;
+  const pv = previsao(e, f), ins = inscritos(e, f.rodada);
+  return `<div class="cx ${pv.atrasado ? 'hot' : ''}"><div class="in"><div class="mf">${ic(e.icone, 44)}<div class="tx"><div class="big">PARTIDA ${f.rodada} · ${pv.atrasado ? 'CHAMADA!' : hhmm(pv.hora)}</div><b>Estação ${e.numero} · ${esc(e.disciplina)}</b> — ${esc(e.nomeJogo)}<br><span class="mut sm">${pv.atrasado ? 'Sua partida já foi chamada: procure o representante da estação agora.' : pv.min <= 1 ? 'Começa a qualquer momento.' : `Faltam ~${pv.min} min.`} Com você: ${ins.filter(x => x.pessoaId !== S.jog).map(x => esc(primeiro((pessoa(x.pessoaId) || {}).nome))).join(', ') || 'ninguém ainda'} · ${ins.length}/${e.capacidade}</span></div><button class="btn sm gh pk" data-a="sairFila" data-id="${esc(f.id)}">Sair</button></div></div></div>`;
+}
+function cardEst(e, minhas, lim, fs) {
+  const at = S.e.partidasAtivas[e.id], minha = minhas.find(f => f.estacaoId === e.id), pv = primeiraVaga(e);
+  const total = S.e.fila.filter(f => f.estacaoId === e.id && f.status === 'aguardando').length;
+  let btn;
+  if (minha) btn = `<button class="btn full gh" disabled>${minha.status === 'jogando' ? 'JOGANDO AGORA' : 'INSCRITO NA PARTIDA ' + minha.rodada}</button>`;
+  else if (fs.depois || (fs.antes && !cfg().filaAntesDoInicio)) btn = `<button class="btn full" disabled>INSCRIÇÕES FECHADAS</button>`;
+  else if (lim && minhas.length >= lim) btn = `<button class="btn full" disabled>LIMITE DE ${lim} PARTIDAS</button>`;
+  else btn = `<button class="btn full" data-a="entrarFila" data-id="${esc(e.id)}">ESCOLHER PARTIDA</button>`;
+  return `<article class="est cx"><div class="in">
+    <div class="sth">${ic(e.icone, 46)}<div><div class="stn">ESTAÇÃO ${e.numero}</div><h3>${esc(e.disciplina)}</h3></div></div>
+    <div class="jg">${esc(e.nomeJogo)}</div>
+    <div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade} / PARTIDA</span>${chipTempo(e)}</div>
+    <div class="fl">${at ? `<span class="chip fill pk">EM JOGO · P${at.dados && at.dados.rodada || ''}</span> ` : ''}${total} inscrito(s)${pv ? ` · próxima vaga: <b>partida ${pv.r}</b> (~${hhmm(pv.hora)})` : ''}</div>
+    ${btn}</div></article>`;
+}
+function meusHTML() {
+  if (!S.meus) return `<p class="mut sm">Carregando…</p>`;
+  if (!S.meus.length) return `<div class="vazio">Nenhum ticket ainda. Bora jogar!</div>`;
+  return S.meus.map(m => `<div><b>${m.pontos > 0 ? '+' : ''}${m.pontos}</b><span>${esc(m.motivo)}</span><time>${hhmm(m.ts)}</time></div>`).join('');
+}
+async function carregarMeus(sil) {
+  if (!S.jog) return;
+  try { S.meus = await api('meusPontos', { pessoaId: S.jog }); const el = $('#meus'); if (el) el.innerHTML = meusHTML(); } catch (e) { if (!sil) toast(e.message, 'erro'); }
+}
+
+V.ranking = () => {
+  const R = S.e.ranking, top3 = R.slice(0, 3), resto = R.slice(3, 10), fr = frases(), rx = rixas();
+  const rixa = {}; rx.forEach(([a, b]) => { rixa[a.pessoaId] = b.nome; rixa[b.pessoaId] = a.nome; });
+  const tkItems = fr.map(f => `<span>${ic(f.i, 20)}${esc(f.t)}</span>`).join('');
+  const ordem = [top3[1], top3[0], top3[2]];
+  const pod = top3.length ? `<div class="pod">${ordem.map(r => {
+    if (!r) return '<div></div>';
+    const k = r === top3[0] ? 1 : r === top3[1] ? 2 : 3, p = pessoa(r.pessoaId) || {};
+    return `<div class="pd p${k}">${k === 1 ? ic('coroa', 40, 'crown') : ''}${av(p, k === 1 ? 76 : 58)}<div class="nm">${esc(r.nome)}</div>${p.frase ? `<div class="fr">“${esc(p.frase)}”</div>` : ''}<div class="pdl">${seta(r)}<span class="pt">${r.total}</span></div><div class="bs">${r.rank}</div></div>`;
+  }).join('')}</div>` : `<div class="vazio">O placar ainda está zerado. Que comecem os jogos!</div>`;
+  const gt = S.e.grupoTotais.filter(g => grupo(g.grupoId)), mx = Math.max(1, ...gt.map(g => g.total));
+  const filtro = N(S.rk);
+  const todos = R.filter(r => !filtro || N(r.nome).includes(filtro)).slice(0, 200);
+  return `<div class="rkv">
+  <div class="rkh"><h1>RANKING</h1>${cdHTML(true)}<div class="row"><button class="btn sm ${S.som ? '' : 'gh'}" data-a="som">${S.som ? 'SOM LIGADO' : 'LIGAR SOM'}</button><button class="btn sm gh tvb" data-a="telao">${S.telao ? 'SAIR DO TELÃO' : 'MODO TELÃO'}</button></div></div>
+  <div class="tk" style="--d:${Math.max(30, fr.length * 7)}s"><div class="tkt">${tkItems}${tkItems}</div></div>
+  <div class="rkg"><div class="rkl">
+    <section class="spod"><h2>TOP 3</h2>${pod}</section>
+    <div class="rkb">
+      <section><h2>TOP 10</h2>${resto.length ? `<ol class="lst">${resto.map(r => linhaRank(r, rixa)).join('')}</ol>` : `<p class="mut">As posições 4 a 10 aparecem aqui.</p>`}</section>
+      <section class="cx sgr"><div class="in"><h2>PONTOS POR GRUPO</h2><div class="gbx">${gt.map(g => { const G = grupo(g.grupoId); return `<div class="gb"><span class="gn">${ic(G.icone, 20)}${esc(G.nome.replace(/^Grupo /, ''))}</span><b>${g.total}</b><div class="bar"><i style="width:${(g.total / mx * 100).toFixed(1)}%"></i></div></div>`; }).join('')}</div></div></section>
+    </div>
+    <div class="nofix">
+      <section><h2>ÚLTIMOS TICKETS</h2><div class="feed">${S.e.recentes.slice(0, 10).map(x => `<div><b>+${x.pontos}</b><span>${esc(x.nome)} <span class="mut">· ${estacao(x.estacaoId) ? 'Est. ' + estacao(x.estacaoId).numero : 'Ajuste'}</span></span><time>${hhmm(x.ts)}</time></div>`).join('') || '<p class="mut">Nada ainda.</p>'}</div></section>
+      <details class="dd" data-k="rkall" ${S.abertos.has('rkall') ? 'open' : ''}><summary>RANKING COMPLETO (${R.length})</summary>
+        <input data-in="rk" placeholder="Buscar nome" value="${esc(S.rk)}" style="margin-bottom:10px">
+        <ol class="lst" id="rkall">${todos.map(r => linhaRank(r, rixa)).join('')}</ol></details>
+      <p class="mut sm" style="text-align:center;margin-top:16px">Atualiza sozinho a cada ${cfg().rankingSeg}s · setas comparam com ${cfg().janelaMovimentoMin} min atrás</p>
+    </div>
+  </div>
+  <aside class="side cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">PRÓXIMAS RODADAS</h2><span class="mut sm" data-upd></span></div><div class="sscroll" id="sscroll">${painelRodadas()}</div></div></aside></div></div>`;
+};
+function painelRodadas() {
+  const vivos = [], prox = [];
+  S.e.estacoes.filter(e => e.ativo).forEach(e => {
+    const at = S.e.partidasAtivas[e.id];
+    if (at) vivos.push({ e, at });
+    const vistos = {};
+    S.e.fila.filter(f => f.estacaoId === e.id && f.status === 'aguardando').forEach(f => { vistos[f.rodada] = 1; });
+    Object.keys(vistos).map(Number).forEach(r => prox.push({ e, r, hora: r < e.proxRodada ? agora() : horaRodada(e, r), ins: inscritos(e, r) }));
+  });
+  prox.sort((a, b) => a.hora - b.hora || a.e.numero - b.e.numero);
+  const nomes = ids => ids.map(id => { const p = pessoa(id) || {}; return `<span class="pn">${av(p, 20)}${esc(primeiro(p.nome))} ${esc((p.nome || '').split(' ').slice(-1)[0] !== primeiro(p.nome) ? (p.nome || '').split(' ').slice(-1)[0] : '')}</span>`; }).join('');
+  const v = vivos.map(({ e, at }) => { const U = GSCore.unidades(at.dados || {}); return `<div class="rd live"><div class="rdh"><span class="chip fill pk">EM JOGO</span><span class="tmm" data-tm="${at.iniciadaEm}">00:00</span></div><b>${ic(e.icone, 22)} Est. ${e.numero} · ${esc(e.disciplina)}</b><small>Partida ${at.dados && at.dados.rodada || '?'}${at.status === 'finalizada' ? ' · computando' : ''}</small><div class="pns">${nomes(U.flatMap(u => u.membros))}</div></div>`; }).join('');
+  const p = prox.slice(0, 60).map(x => `<div class="rd"><div class="rdh"><span class="hr px">${x.r < x.e.proxRodada ? 'AGORA' : hhmm(x.hora)}</span><span class="chip ${x.ins.length >= x.e.capacidade ? 'pk' : ''}">${x.ins.length}/${x.e.capacidade}</span></div><b>${ic(x.e.icone, 22)} Est. ${x.e.numero} · ${esc(x.e.disciplina)}</b><small>Partida ${x.r}${x.ins.length < x.e.capacidade ? ` · ${x.e.capacidade - x.ins.length} vaga(s)` : ' · lotada'}</small><div class="pns">${nomes(x.ins.map(f => f.pessoaId))}</div></div>`).join('');
+  return v + p || `<div class="vazio">Ninguém inscrito ainda. As inscrições aparecem aqui.</div>`;
+}
+function seta(r) {
+  if (r.delta === null) return `<span class="sx nv">NOVO</span>`;
+  if (r.delta > 0) return `<span class="sx up">▲${r.delta}</span>`;
+  if (r.delta < 0) return `<span class="sx dn">▼${-r.delta}</span>`;
+  return `<span class="sx eq">=</span>`;
+}
+function linhaRank(r, rixa) {
+  const g = grupo(r.grupoId), b = [], p = pessoa(r.pessoaId) || {};
+  if (disparou(r)) b.push(`<span class="chip fill">${ic('foguete', 14, 'voa')} DISPAROU</span>`);
+  if (rixa[r.pessoaId]) b.push(`<span class="chip pk">${ic('espadas', 14)} RIXA C/ ${esc(primeiro(rixa[r.pessoaId]))}</span>`);
+  return `<li class="rr ${r.pessoaId === S.jog ? 'me' : ''}"><span class="pos">${r.rank}</span>${seta(r)}${av(p, 34)}<span class="nm">${esc(r.nome)}${b.length ? `<small>${b.join('')}</small>` : ''}</span><span title="${esc(g ? g.nome : '')}">${g ? ic(g.icone, 18) : ''}</span><b class="pts">${r.total}</b></li>`;
+}
+
+// ---------------------------------------------------------------- perfil
+V.perfil = () => {
+  const p = pessoa(S.jog); if (!p) return '';
+  const r = S.e.ranking.find(x => x.pessoaId === p.id), g = grupo(p.grupoId);
+  const sel = S.figSel !== undefined ? S.figSel : (p.avatar || '');
+  const prevP = Object.assign({}, p, { avatar: S.fotoNova ? 'nova' : sel });
+  return `${S.primeira ? `<section class="aviso" style="text-align:center"><span class="px" style="color:var(--g)">BEM-VINDO(A) AO ARCADE!</span><br>Antes de jogar, escolha sua figurinha de jogador ou envie uma foto. Se pular, o arcade sorteia uma para você.</section>` : ''}
+  <section class="cx"><div class="in"><div class="pl">${av(prevP, 96)}<div><div class="lbl">MEU PERFIL</div><h2 class="nm">${esc(p.nome)}</h2><div class="mut sm">${esc(g ? g.nome : 'Sem grupo')} · ${r ? r.total + ' pts · #' + r.rank : 'sem pontos ainda'}</div></div></div></div></section>
+  <section><h2>ESCOLHA SUA FIGURINHA</h2>
+    <div class="figs">${FIGS.map(k => `<button class="${!S.fotoNova && sel === 'f:' + k ? 'on' : ''}" data-a="fig" data-v="f:${k}" aria-label="${esc(k)}">${ic(k, 54)}</button>`).join('')}
+    <label class="up ${S.fotoNova || (!S.figSel && String(p.avatar).startsWith('foto')) ? 'on' : ''}"><input type="file" accept="image/*" data-ch="foto" hidden>${S.fotoNova ? `<img src="${S.fotoNova}" alt="">` : '<span class="px">+</span>'}<small>SUA FOTO</small></label></div></section>
+  <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no pódio se você chegar ao TOP 3. Seja criativo(a) — e gentil.</p>
+    <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitocôndria tem tanta energia!" value="${esc(S.fraseNova !== undefined ? S.fraseNova : p.frase)}" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">${(S.fraseNova !== undefined ? S.fraseNova : p.frase || '').length}</span>/70</div></div></section>
+  <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>${S.primeira ? `<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>` : ''}</div>
+  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">${meusHTML()}</div></section>`;
+};
+V.regras = () => {
+  const c = cfg();
+  return `<h2>REGRAS DOS JOGOS</h2>
+  <section class="aviso" style="font-weight:500">Cada jogo vale tickets (pontos). Eles somam no seu placar e no placar do seu grupo. Entre na fila pelo seu celular, fique de olho no aviso de “é sua vez” e vá até a estação. Quem tiver mais pontos no fim vence!${c.maxFilasPorJogador ? ` Você pode estar em até <b>${c.maxFilasPorJogador}</b> filas ao mesmo tempo.` : ''}</section>
+  <div class="rg">${S.e.estacoes.filter(e => e.ativo).map(e => `<details data-k="rg${esc(e.id)}" ${S.abertos.has('rg' + e.id) ? 'open' : ''}><summary>${ic(e.icone, 40)}<span class="t"><b>ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</b><small>${esc(e.nomeJogo)}</small></span><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIV.'}</span></summary>
+    <div class="bd"><div class="meta row" style="gap:6px;margin-bottom:10px"><span class="chip w">${e.capacidade} jogadores por partida</span>${chipTempo(e)}<span class="chip">${esc(GSCore.SISTEMAS[e.sistema])}</span></div>
+    <h3 style="color:var(--g)">PONTUAÇÃO</h3><ul>${GSCore.descreverPontuacao(e).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+    <h3 style="color:var(--g)">COMO JOGAR</h3>${e.regras ? `<div class="txt">${esc(e.regras)}</div>` : `<p class="mut">As regras desta estação serão explicadas pelo grupo responsável.</p>`}
+    ${grupo(e.grupoId) ? `<p class="mut sm" style="margin-top:10px">Organização: ${esc(grupo(e.grupoId).nome)}</p>` : ''}</div></details>`).join('')}</div>`;
+};
+
+V.cadastro = () => {
+  const rep = !!S.ses;
+  return `<section class="cx" style="max-width:620px;margin:0 auto 26px"><div class="in">
+  <h2>CADASTRO</h2><p>${rep ? 'Cadastre quem não está na lista.' : 'Para quem não está na lista da turma: visitantes (Forasteiros) e professores.'}</p>
+  <form data-f="cadastro" class="grid">
+    <label class="f">Nome completo<input name="nome" required minlength="3" autocomplete="name"></label>
+    <div class="f" style="display:grid;gap:8px"><span class="lbl" style="color:var(--mu)">VOCÊ É</span>
+      <div class="pick">${[['forasteiro', 'alien', 'FORASTEIRO', 'Visitante de fora da turma'], ['professor', 'capelo', 'PROFESSOR(A)', 'Docente participante']].concat(rep ? [['aluno', 'celula', 'ALUNO(A)', 'Escolha o grupo abaixo']] : []).map(([v, i, l, d], k) => `<label style="display:flex;gap:12px;align-items:center;background:#000;border:2px solid #333;padding:12px;cursor:pointer"><input type="radio" name="tipo" value="${v}" ${k === 0 ? 'checked' : ''}>${ic(i, 30)}<span><b>${l}</b><br><small class="mut">${d}</small></span></label>`).join('')}</div></div>
+    ${rep ? `<label class="f">Grupo (só para aluno)<select name="grupoId">${S.e.grupos.filter(g => g.id !== 'forasteiros' && g.id !== 'professores').map(g => `<option value="${esc(g.id)}">${esc(g.nome)}</option>`).join('')}</select></label>` : ''}
+    <button class="btn" type="submit">CADASTRAR</button>
+  </form></div></section>`;
+};
+
+V.token = () => `<section class="cx" style="max-width:560px;margin:0 auto"><div class="in">
+  <h2>ATIVAR TOKEN</h2><p>Digite o token entregue pela coordenação. <b>Cada token abre uma única sessão</b>: depois de ativado neste aparelho, ele não funciona em nenhum outro.</p>
+  <form data-f="token" class="grid">
+    <label class="f">Token<input name="token" required placeholder="XXXX-XXXX" autocapitalize="characters" autocomplete="off" style="font-family:var(--px);letter-spacing:.1em"></label>
+    <label class="f">Nome deste aparelho<input name="dispositivo" placeholder="Ex.: Tablet da estação 3" maxlength="60"></label>
+    <button class="btn" type="submit">ATIVAR</button></form></div></section>`;
+
+V.coord = () => `<section class="cx" style="max-width:520px;margin:0 auto"><div class="in">
+  <h2>COORDENAÇÃO</h2><form data-f="coord" class="grid">
+    <label class="f">Senha<input name="senha" type="password" required autocomplete="current-password"></label>
+    <label class="f">Nome deste aparelho<input name="dispositivo" placeholder="Ex.: Notebook da coordenação" maxlength="60"></label>
+    <button class="btn" type="submit">ENTRAR</button></form></div></section>`;
+
+// ---------------------------------------------------------------- estação
+function estAtual() {
+  if (S.ses && S.ses.estacaoId && estacao(S.ses.estacaoId)) return estacao(S.ses.estacaoId);
+  return estacao(S.est) || S.e.estacoes[0];
+}
+function rasc(e) {
+  let r = S.rasc[e.id];
+  if (!r || r.modo !== e.modo) r = S.rasc[e.id] = { modo: e.modo, jogadores: [], equipes: e.modo === 'equipe' ? [{ nome: 'Equipe A', membros: [] }, { nome: 'Equipe B', membros: [] }] : [], alvo: 0 };
+  return r;
+}
+const naPartida = r => r.modo === 'equipe' ? r.equipes.flatMap(t => t.membros) : r.jogadores;
+function nomeUn(u) { return u.nome || ((pessoa(u.membros[0]) || {}).nome || '?'); }
+function membrosTxt(u) { return u.membros.map(id => (pessoa(id) || {}).nome || '?').join(', '); }
+
+V.estacao = () => {
+  const e = estAtual(); if (!e) return `<div class="vazio">Nenhuma estação cadastrada.</div>`;
+  const fixo = S.ses.estacaoId;
+  const sel = fixo ? '' : `<div class="sel">${S.e.estacoes.map(x => `<button class="${x.id === e.id ? 'on' : ''}" data-a="selEst" data-id="${esc(x.id)}">${ic(x.icone, 28)}<span>EST. ${x.numero}</span>${S.e.partidasAtivas[x.id] ? '<i class="live"></i>' : ''}</button>`).join('')}</div>`;
+  const at = S.e.partidasAtivas[e.id];
+  return `${sel}<div class="eh">${ic(e.icone, 60)}<div><div class="lbl">ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</div><h1>${esc(e.nomeJogo)}</h1><div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade}/PARTIDA</span>${chipTempo(e)}<span class="chip mu">${esc(GSCore.SISTEMAS[e.sistema])}</span>${e.ativo ? '' : '<span class="chip fill pk">DESATIVADA</span>'}</div>${tReal(e) ? `<div class="mut sm" style="margin-top:6px">Média real (${tReal(e).n} partidas): <b style="color:#fff">${fmtMin(tReal(e).dur)} min</b> de jogo + <b style="color:#fff">${fmtMin(tReal(e).espera)} min</b> de troca. Os horários das inscrições usam essa média.</div>` : ''}</div></div>
+  <div class="eg"><section class="cx"><div class="in">${at ? (at.status === 'finalizada' ? painelFinalizada(e, at) : painelAndamento(e, at)) : painelMontar(e)}</div></section>
+  <section class="cx pk"><div class="in">${painelFila(e)}</div></section></div>
+  <p class="pe">Sessão: <b>${esc(S.ses.rotulo)}</b> · <button class="lnk" data-a="sairSessao">Encerrar sessão neste aparelho</button></p>`;
+};
+function painelMontar(e) {
+  const r = rasc(e), ids = naPartida(r), fs = fase();
+  const unid = r.modo === 'equipe'
+    ? r.equipes.map((t, i) => `<div class="u ${r.alvo === i ? 'alvo' : ''}"><div class="uh"><input value="${esc(t.nome)}" data-in="nomeEq" data-i="${i}" aria-label="Nome da equipe" maxlength="30"><button class="btn sm ${r.alvo === i ? '' : 'gh'}" data-a="alvoEq" data-i="${i}">${r.alvo === i ? 'RECEBENDO' : 'ESCOLHER'}</button>${r.equipes.length > 1 ? `<button class="btn sm gh pk" data-a="remEq" data-i="${i}" aria-label="Remover equipe">×</button>` : ''}</div>
+        <div class="mb">${t.membros.map(id => `<span>${av(pessoa(id), 22)}${esc((pessoa(id) || {}).nome)}<button data-a="remRasc" data-id="${esc(id)}" aria-label="Tirar">×</button></span>`).join('') || '<small class="mut">Sem jogadores. Toque em “+ partida” na fila.</small>'}</div></div>`).join('') + `<button class="btn sm gh" data-a="addEq">+ EQUIPE</button>`
+    : `<div class="mb">${r.jogadores.map(id => `<span>${av(pessoa(id), 22)}${esc((pessoa(id) || {}).nome)}<button data-a="remRasc" data-id="${esc(id)}" aria-label="Tirar">×</button></span>`).join('') || '<div class="vazio" style="width:100%">Ninguém escalado ainda. Use “Chamar próximos” ou “+ partida” na fila.</div>'}</div>`;
+  return `<div class="hrow"><h2>MONTAR PARTIDA ${e.proxRodada}</h2><span class="mut sm">${ids.length}/${e.capacidade} jogadores</span></div>
+    <p class="mut sm">“Chamar inscritos” puxa quem se inscreveu nesta partida (e atrasados de partidas anteriores). Confira se todo mundo está presente antes de começar.</p>
+    <div class="un">${unid}</div>
+    <div class="row" style="margin:14px 0"><button class="btn sm gh" data-a="chamar">CHAMAR INSCRITOS</button>${ids.length ? `<button class="btn sm gh pk" data-a="limparRasc">LIMPAR</button>` : ''}</div>
+    <button class="btn mega" data-a="iniciar" ${ids.length && !fs.depois ? '' : 'disabled'}>▶ INICIAR JOGO</button>
+    ${fs.depois ? '<p class="aviso" style="margin-top:12px">O arcade terminou: não dá para iniciar novas partidas.</p>' : ''}`;
+}
+function painelAndamento(e, at) {
+  const U = GSCore.unidades(at.dados), sis = e.sistema;
+  const pl = S.plac[at.id] || (S.plac[at.id] = Object.assign({}, at.dados.placar || {}));
+  const fin = S.fin[at.id] || (S.fin[at.id] = { aberto: false, vencedores: [], empate: false, ordem: [] });
+  const placar = sis === 'internos' ? `<div class="un">${U.map(u => `<div class="u"><b>${esc(nomeUn(u))}</b>${u.nome ? `<div class="mut sm">${esc(membrosTxt(u))}</div>` : ''}
+      <div class="sc"><button class="btn sm gh pk" data-a="pl" data-i="${u.idx}" data-d="-1">−1</button><span class="v" data-pv="${u.idx}">${+pl[u.idx] || 0}</span><button class="btn sm" data-a="pl" data-i="${u.idx}" data-d="1">+1</button><button class="btn sm" data-a="pl" data-i="${u.idx}" data-d="5">+5</button></div></div>`).join('')}</div>`
+    : `<div class="un">${U.map(u => `<div class="u"><b>${esc(nomeUn(u))}</b>${u.nome ? `<div class="mut sm">${esc(membrosTxt(u))}</div>` : ''}</div>`).join('')}</div>`;
+  let resolve = '';
+  if (fin.aberto) {
+    let esc1 = '';
+    if (sis === 'vitoria') esc1 = `<p><b>Quem venceu?</b> Toque no(s) vencedor(es) ou marque empate.</p><div class="pick">${U.map(u => `<button class="${fin.vencedores.includes(u.idx) ? 'on' : ''}" data-a="venc" data-i="${u.idx}"><span>${esc(nomeUn(u))}</span>${fin.vencedores.includes(u.idx) ? '<span class="chip fill">VENCEU</span>' : ''}</button>`).join('')}<button class="${fin.empate ? 'on' : ''}" data-a="empate"><span>EMPATE GERAL</span>${fin.empate ? '<span class="chip fill">SIM</span>' : ''}</button></div>`;
+    else if (sis === 'colocacao') esc1 = `<p><b>Toque na ordem de chegada</b> (1º, 2º, 3º…). Quem ficar sem posição recebe pontos de participação.</p><div class="pick">${U.map(u => { const k = fin.ordem.indexOf(u.idx); return `<button class="${k >= 0 ? 'on' : ''}" data-a="ordem" data-i="${u.idx}"><span>${esc(nomeUn(u))}</span>${k >= 0 ? `<span class="chip fill">${k + 1}º</span>` : ''}</button>`; }).join('')}</div><button class="lnk sm" data-a="limparOrdem" style="margin-top:8px">recomeçar ordem</button>`;
+    else esc1 = `<p><b>Resultado pelo placar interno.</b> Confira os números antes de confirmar.</p>`;
+    const prev = GSCore.distribuir(e, at.dados, resultadoDe(e, at));
+    resolve = `<div class="cx pk" style="margin-top:16px"><div class="in"><h2 style="color:var(--p)">RESULTADO</h2>${esc1}
+      <h3 style="margin-top:14px">Prévia dos pontos</h3>${tabelaDist(prev)}
+      <div class="row" style="margin-top:14px"><button class="btn" data-a="confirmarRes">CONFIRMAR RESULTADO</button><button class="btn gh" data-a="fecharFin">VOLTAR AO JOGO</button></div></div></div>`;
+  }
+  return `<div class="hrow"><h2>PARTIDA ${at.dados.rodada || ''} EM JOGO</h2><span class="tm" data-tm="${at.iniciadaEm}">00:00</span></div>
+    ${placar}
+    ${fin.aberto ? resolve : `<div style="margin-top:18px"><button class="btn mega pk pulse" data-a="finalizar">■ FINALIZAR JOGO</button></div>`}
+    <p style="margin-top:14px"><button class="lnk sm" data-a="cancelar" style="color:var(--mu)">Cancelar partida (jogadores voltam para a fila)</button></p>`;
+}
+function resultadoDe(e, at) {
+  const fin = S.fin[at.id] || {}, pl = S.plac[at.id] || at.dados.placar || {};
+  if (e.sistema === 'vitoria') return { vencedores: fin.vencedores || [], empate: !!fin.empate };
+  if (e.sistema === 'colocacao') return { ordem: fin.ordem || [] };
+  return { placar: pl };
+}
+function tabelaDist(d) {
+  return `<table class="tbl"><thead><tr><th>Jogador</th><th>Resultado</th><th style="text-align:right">Pontos</th></tr></thead><tbody>${d.map(x => `<tr><td data-l="Jogador">${esc((pessoa(x.pessoaId) || {}).nome)}${x.unidade ? ` <span class="mut sm">(${esc(x.unidade)})</span>` : ''}</td><td data-l="Resultado">${esc(x.rotulo)}</td><td class="n" data-l="Pontos">+${x.pontos}</td></tr>`).join('')}</tbody></table>`;
+}
+function painelFinalizada(e, at) {
+  return `<h2>JOGO FINALIZADO</h2><p>Confira e <b>compute os pontos</b> para enviar ao placar geral.</p>${tabelaDist(at.dados.distribuicao || [])}
+    <div style="margin-top:18px"><button class="btn mega pulse" data-a="computar">★ COMPUTAR PONTOS</button></div>
+    <p style="margin-top:14px"><button class="lnk sm" data-a="reabrir">Corrigir resultado</button></p>`;
+}
+function painelFila(e) {
+  const fila = GSCore.filaAtiva(S.e.fila, e.id), r = rasc(e), ids = naPartida(r);
+  const q = N(S.buscaFila);
+  const res = q.length >= 2 ? S.e.pessoas.filter(p => q.split(' ').every(x => N(p.nome).includes(x))).slice(0, 6) : [];
+  const grupos = {}; fila.forEach(f => (grupos[f.rodada] = grupos[f.rodada] || []).push(f));
+  const blocos = Object.keys(grupos).map(Number).sort((a, b) => a - b).map(rd => {
+    const atras = rd < e.proxRodada, prox = rd === e.proxRodada;
+    return `<div class="rgp ${atras ? 'atr' : prox ? 'nx' : ''}"><div class="rdh"><b>PARTIDA ${rd}</b><span class="mut sm">${atras ? 'ATRASADOS' : prox ? 'PRÓXIMA' : '~' + hhmm(horaRodada(e, rd))} · ${grupos[rd].length}/${e.capacidade}</span></div>
+      ${grupos[rd].map(f => { const p = pessoa(f.pessoaId) || {}, g = grupo(p.grupoId), dentro = ids.includes(f.pessoaId); return `<div class="q ${dentro ? 'in-m' : ''}">${av(p, 30)}<span><b>${esc(p.nome)}</b><small>${esc(g ? g.nome : '')} · inscrito ${ha(f.entrouEm)}</small></span><span class="acts">${dentro ? '<span class="chip">ESCALADO</span>' : `<button class="btn sm" data-a="addRasc" data-id="${esc(f.pessoaId)}">+ PARTIDA</button>`}<button class="btn sm gh pk" data-a="filaRem" data-id="${esc(f.id)}" aria-label="Tirar da fila">×</button></span></div>`; }).join('')}</div>`;
+  }).join('');
+  return `<div class="hrow"><h2 style="color:var(--p)">INSCRITOS</h2><span class="mut sm">${fila.length} aguardando · <span data-upd></span></span></div>
+    <div class="fq">${blocos || '<div class="vazio">Ninguém inscrito.</div>'}</div>
+    <h3 style="margin-top:20px">ADICIONAR ALGUÉM</h3>
+    <input data-in="buscaFila" placeholder="Buscar pelo nome" value="${esc(S.buscaFila)}" autocomplete="off">
+    <div class="fq" id="resFila" style="margin-top:8px">${res.map(p => { const g = grupo(p.grupoId); return `<div class="q">${av(p, 30)}<span><b>${esc(p.nome)}</b><small>${esc(g ? g.nome : '')}</small></span><span class="acts"><button class="btn sm gh" data-a="filaAdd" data-id="${esc(p.id)}">+ FILA</button><button class="btn sm" data-a="addRasc" data-id="${esc(p.id)}">+ PARTIDA</button></span></div>`; }).join('')}</div>
+    <p class="sm" style="margin-top:10px"><button class="lnk" data-a="ir" data-v="cadastro">Cadastrar pessoa que não está na lista</button></p>`;
+}
+
+// ---------------------------------------------------------------- arcade
+function celebrar(e, dist) {
+  const max = Math.max(...dist.map(d => d.pontos), 0);
+  const top = dist.filter(d => d.colocacao === 1 || (d.rotulo === 'Vitória')).length ? dist.filter(d => d.colocacao === 1 || d.rotulo === 'Vitória') : dist.filter(d => d.pontos === max);
+  const unidades = [...new Set(top.map(d => d.unidade).filter(Boolean))];
+  const nomes = unidades.length ? unidades.join(' & ') : top.map(d => (pessoa(d.pessoaId) || {}).nome).join(' & ');
+  const el = document.createElement('div'); el.id = 'arcade';
+  el.innerHTML = `<canvas></canvas><div class="ac">${ic(e.icone, 70, 'ic-big')}<div class="go">GAME OVER</div><div class="pb">PARABÉNS</div><div class="wn">${esc(nomes)}</div>
+    <div class="ls">${dist.slice().sort((a, b) => b.pontos - a.pontos).map(d => `<div><span>${esc((pessoa(d.pessoaId) || {}).nome)}</span><b>+${d.pontos}</b></div>`).join('')}</div>
+    <button class="btn pk" data-a="fecharArcade" style="margin-top:8px">CONTINUAR ▶</button><div class="coin">PONTOS COMPUTADOS · INSERT COIN</div></div>`;
+  document.body.appendChild(el);
+  SOM.vitoria();
+  const cv = el.querySelector('canvas'), cx = cv.getContext('2d');
+  const fit = () => { cv.width = innerWidth; cv.height = innerHeight; }; fit();
+  const cores = ['#8CF53C', '#FF1F7A', '#ffffff'], P = [];
+  const boom = (x, y, n) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 7; P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, s: 4 + Math.floor(Math.random() * 3) * 4, c: cores[i % 3], t: 0 }); } };
+  boom(cv.width / 2, cv.height / 2, 140);
+  const extra = [600, 1200, 1900, 2700].map((ms, i) => setTimeout(() => boom(cv.width * (.2 + .6 * Math.random()), cv.height * (.2 + .4 * Math.random()), 70), ms));
+  const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let fim = performance.now() + 5200, raf;
+  const loop = now => {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    P.forEach(p => { p.vy += .18; p.x += p.vx; p.y += p.vy; p.t++; cx.fillStyle = p.c; cx.globalAlpha = Math.max(0, 1 - p.t / 120); cx.fillRect(Math.round(p.x / 4) * 4, Math.round(p.y / 4) * 4, p.s, p.s); });
+    cx.globalAlpha = 1;
+    if (now < fim && !reduz) raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  el._fim = () => { cancelAnimationFrame(raf); extra.forEach(clearTimeout); el.remove(); };
+  setTimeout(() => el.isConnected && el._fim(), 15000);
+}
+
+// ---------------------------------------------------------------- configurações
+async function carregarAdmin() {
+  try { S.adm = await api('adminDados'); if (S.view === 'config') render(); } catch (e) { toast(e.message, 'erro'); if (/Sessão inválida/.test(e.message)) sairSessao(true); }
+}
+const ABAS = [['evento', 'EVENTO'], ['estacoes', 'ESTAÇÕES / JOGOS'], ['grupos', 'GRUPOS'], ['pessoas', 'PESSOAS'], ['tokens', 'TOKENS'], ['pontos', 'PONTOS / AUDITORIA']];
+V.config = () => {
+  const t = S.ctab;
+  return `<div class="hrow"><h2>CONFIGURAÇÕES</h2><button class="lnk sm" data-a="sairSessao">Sair da coordenação</button></div>
+  <div class="tabs">${ABAS.map(([k, l]) => `<button class="${t === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${l}</button>`).join('')}</div>
+  ${(C[t] || C.evento)()}`;
+};
+const C = {};
+const optG = (sel, soTurma) => S.e.grupos.filter(g => !soTurma || (g.id !== 'forasteiros' && g.id !== 'professores')).map(g => `<option value="${esc(g.id)}" ${g.id === sel ? 'selected' : ''}>${esc(g.nome)}</option>`).join('');
+const optI = sel => Object.keys(ICON_NOMES).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${ICON_NOMES[k]}</option>`).join('');
+const det = (k, sum, body) => `<details class="ed" data-k="${k}" ${S.abertos.has(k) ? 'open' : ''}><summary>${sum}</summary>${body}</details>`;
+
+C.evento = () => {
+  const c = cfg();
+  return `<section class="cx"><div class="in"><form data-f="cfg" class="grid">
+    <div class="fg"><label class="f">Nome do evento<input name="nomeEvento" value="${esc(c.nomeEvento)}"></label><label class="f">Subtítulo<input name="subtitulo" value="${esc(c.subtitulo)}"></label></div>
+    <div class="fg"><label class="f">Início do arcade<input type="datetime-local" name="inicio" value="${esc(c.inicio)}"></label><label class="f">Fim do arcade<input type="datetime-local" name="fim" value="${esc(c.fim)}"></label></div>
+    <div class="fg">
+      <label class="f">Atualização das telas (s)<input type="number" name="atualizacaoSeg" min="15" max="120" value="${c.atualizacaoSeg}"></label>
+      <label class="f">Atualização do ranking (30–60 s)<input type="number" name="rankingSeg" min="30" max="60" value="${c.rankingSeg}"></label>
+      <label class="f">Intervalo mínimo do som (min)<input type="number" name="somIntervaloMin" min="10" value="${c.somIntervaloMin}"></label>
+      <label class="f">Setas comparam com (min atrás)<input type="number" name="janelaMovimentoMin" min="5" value="${c.janelaMovimentoMin}"></label>
+      <label class="f">Máx. de partidas inscritas por jogador (0 = sem limite)<input type="number" name="maxFilasPorJogador" min="0" value="${c.maxFilasPorJogador}"></label>
+      <label class="f">Avisar o jogador quando faltar (min)<input type="number" name="avisoMinutos" min="1" value="${c.avisoMinutos}"></label>
+      <label class="f">Partidas abertas para inscrição (por estação)<input type="number" name="rodadasAbertas" min="1" max="40" value="${c.rodadasAbertas}"></label>
+      <label class="f">“Rixa” se a diferença for ≤ (pts)<input type="number" name="rixaDiferenca" min="0" value="${c.rixaDiferenca}"></label>
+    </div>
+    <label class="ck"><input type="checkbox" name="autoCadastro" ${c.autoCadastro ? 'checked' : ''}> Permitir que Forasteiros e Professores se cadastrem sozinhos</label>
+    <label class="ck"><input type="checkbox" name="filaAntesDoInicio" ${c.filaAntesDoInicio ? 'checked' : ''}> Abrir as filas antes do horário de início</label>
+    <label class="ck"><input type="checkbox" name="tempoAutomatico" ${c.tempoAutomatico ? 'checked' : ''}> Recalcular o horário das filas pela média real (tempo de jogo + espera entre partidas)</label>
+    <label class="f" style="max-width:340px">Usar a média real a partir de quantas partidas<input type="number" name="mediaAposPartidas" min="1" max="10" value="${c.mediaAposPartidas}"></label>
+    <button class="btn" type="submit">SALVAR EVENTO</button></form></div></section>
+  <section class="cx pk"><div class="in"><h2>SENHA DA COORDENAÇÃO</h2><form data-f="senha" class="row"><input name="senha" type="password" minlength="6" placeholder="Nova senha" style="flex:1 1 220px" autocomplete="new-password"><button class="btn" type="submit">TROCAR</button></form></div></section>`;
+};
+C.estacoes = () => {
+  const lista = S.e.estacoes;
+  return `<p class="mut">Cada estação é um jogo. Defina se é individual ou em equipe, quantas pessoas jogam por partida, o tempo médio (usado para calcular o horário previsto das filas), o sistema de pontos e as regras que aparecem no celular de todos.</p>
+  ${lista.map(e => det('e' + e.id, `${ic(e.icone, 36)}<span class="t"><b>ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</b><small>${esc(e.nomeJogo)} · ${e.modo} · ${esc(GSCore.SISTEMAS[e.sistema])}</small></span>${e.ativo ? '' : '<span class="chip pk">OFF</span>'}`, formEst(e))).join('')}
+  ${det('enova', `${ic('estrela', 30)}<span class="t"><b>+ NOVA ESTAÇÃO</b></span>`, formEst({ numero: lista.length + 1, disciplina: '', nomeJogo: '', icone: 'joystick', modo: 'individual', sistema: 'vitoria', params: GSCore.paramsDe({}), regras: '', tempoMedio: 8, capacidade: 2, ativo: 1 }))}`;
+};
+function formEst(e) {
+  const P = e.params || GSCore.paramsDe({});
+  return `<form data-f="est" data-id="${esc(e.id || '')}" data-sis="${e.sistema}" data-conv="${P.conversao}">
+    <div class="fg"><label class="f">Nº da estação<input type="number" name="numero" value="${e.numero}" min="1"></label><label class="f">Disciplina<input name="disciplina" value="${esc(e.disciplina)}" required></label><label class="f">Nome do jogo<input name="nomeJogo" value="${esc(e.nomeJogo)}"></label></div>
+    <div class="fg"><label class="f">Grupo responsável<select name="grupoId"><option value="">—</option>${optG(e.grupoId, true)}</select></label><label class="f">Ícone<select name="icone">${optI(e.icone)}</select></label><label class="f">Tipo de jogo<select name="modo"><option value="individual" ${e.modo !== 'equipe' ? 'selected' : ''}>Individual</option><option value="equipe" ${e.modo === 'equipe' ? 'selected' : ''}>Em equipes</option></select></label></div>
+    <div class="fg"><label class="f">Jogadores por partida (total)<input type="number" name="capacidade" min="1" value="${e.capacidade}"></label><label class="f">Tempo estimado por rodada (min)<input type="number" name="tempoMedio" min="1" value="${e.tempoMedio}">${e.tempoReal ? `<span style="color:var(--g);text-transform:none;font-family:var(--tx);font-weight:600">Média real (${e.tempoReal.n} partidas): ${fmtMin(e.tempoReal.dur)} min de jogo + ${fmtMin(e.tempoReal.espera)} min de troca = ${fmtMin(e.tempoReal.ciclo)} min</span>` : ''}</label><label class="ck" style="align-self:end"><input type="checkbox" name="ativo" ${e.ativo ? 'checked' : ''}> Estação ativa</label></div>
+    <div class="fg"><label class="f">Sistema de pontos<select name="sistema">${Object.keys(GSCore.SISTEMAS).map(k => `<option value="${k}" ${k === e.sistema ? 'selected' : ''}>${GSCore.SISTEMAS[k]}</option>`).join('')}</select></label>
+      <label class="f" data-show="internos">Quem vence no placar interno<select name="maiorVence"><option value="true" ${P.maiorVence ? 'selected' : ''}>Quem fizer MAIS</option><option value="false" ${P.maiorVence ? '' : 'selected'}>Quem fizer MENOS (ex.: tempo)</option></select></label>
+      <label class="f" data-show="internos">No fim, os pontos internos viram<select name="conversao"><option value="colocacao" ${P.conversao === 'colocacao' ? 'selected' : ''}>Tabela de colocação</option><option value="vitoria" ${P.conversao === 'vitoria' ? 'selected' : ''}>Vitória / derrota</option><option value="direto" ${P.conversao === 'direto' ? 'selected' : ''}>Tickets diretos (1 interno = N tickets)</option></select></label></div>
+    <div class="fg">
+      <label class="f" data-show="vitoria internos:vitoria">Pontos por vitória<input type="number" name="vitoria" value="${P.vitoria}"></label>
+      <label class="f" data-show="vitoria internos:vitoria">Derrota / participação<input type="number" name="derrota" value="${P.derrota}"></label>
+      <label class="f" data-show="vitoria internos:vitoria">Empate<input type="number" name="empate" value="${P.empate}"></label>
+      <label class="f" data-show="colocacao internos:colocacao">Tabela (1º, 2º, 3º…)<input name="tabela" value="${esc((P.tabela || []).join(', '))}" placeholder="10, 6, 4"></label>
+      <label class="f" data-show="colocacao internos:colocacao">Demais colocações<input type="number" name="demais" value="${P.demais}"></label>
+      <label class="f" data-show="internos:direto">Multiplicador<input type="number" step="0.5" name="multiplicador" value="${P.multiplicador}"></label>
+      <label class="f" data-show="internos:direto">Teto por partida (0 = sem teto)<input type="number" name="teto" value="${P.teto}"></label>
+    </div>
+    <div class="prev" data-prev></div>
+    <label class="f">Regras do jogo (aparecem para todos)<textarea name="regras" rows="5">${esc(e.regras)}</textarea></label>
+    <div class="row"><button class="btn" type="submit">SALVAR ESTAÇÃO</button>${e.id ? `<button class="btn sm gh pk" type="button" data-a="remEst" data-id="${esc(e.id)}">REMOVER</button>` : ''}</div>
+  </form>`;
+}
+function lerEst(f) {
+  const v = n => f.elements[n] ? f.elements[n].value : '';
+  return {
+    id: f.dataset.id, numero: v('numero'), disciplina: v('disciplina'), nomeJogo: v('nomeJogo'), grupoId: v('grupoId'), icone: v('icone'), modo: v('modo'),
+    capacidade: v('capacidade'), tempoMedio: v('tempoMedio'), ativo: f.elements.ativo.checked, sistema: v('sistema'), regras: v('regras'),
+    params: { vitoria: v('vitoria'), derrota: v('derrota'), empate: v('empate'), tabela: v('tabela'), demais: v('demais'), maiorVence: v('maiorVence') === 'true', conversao: v('conversao'), multiplicador: v('multiplicador'), teto: v('teto') }
+  };
+}
+function ajustarEst(f) {
+  const d = lerEst(f);
+  $$('[data-show]', f).forEach(el => { const ok = el.dataset.show.split(' ').some(x => { const [s, c] = x.split(':'); return s === d.sistema && (!c || c === d.params.conversao); }); el.hidden = !ok; el.style.display = ok ? '' : 'none'; });
+  const pr = f.querySelector('[data-prev]');
+  if (pr) pr.innerHTML = `<b>Como aparece nas regras:</b><ul>${GSCore.descreverPontuacao({ sistema: d.sistema, modo: d.modo, params: GSCore.paramsDe({ params: d.params }) }).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+}
+C.grupos = () => `<p class="mut">Os pontos de cada pessoa também somam para o grupo dela. Forasteiros e Professores são grupos fixos.</p>
+  <section class="cx"><div class="in">${S.e.grupos.map(g => `<form data-f="grupo" data-id="${esc(g.id)}" class="pr" style="grid-template-columns:auto minmax(0,2fr) minmax(0,1.4fr) 70px auto auto">${ic(g.icone, 30)}<input name="nome" value="${esc(g.nome)}" aria-label="Nome"><select name="icone" aria-label="Ícone">${optI(g.icone)}</select><input type="number" name="ordem" value="${g.ordem}" aria-label="Ordem"><button class="btn sm" type="submit">SALVAR</button>${g.id === 'forasteiros' || g.id === 'professores' ? '<span></span>' : `<button class="btn sm gh pk" type="button" data-a="remGrupo" data-id="${esc(g.id)}">×</button>`}</form>`).join('')}
+  <form data-f="grupo" class="row" style="margin-top:16px"><input name="nome" placeholder="Nome do novo grupo" style="flex:1 1 220px"><select name="icone" style="flex:0 1 200px">${optI('joystick')}</select><button class="btn" type="submit">+ GRUPO</button></form></div></section>`;
+C.pessoas = () => {
+  const q = N(S.pbusca), lista = S.e.pessoas.filter(p => !q || N(p.nome).includes(q)).sort((a, b) => a.nome.localeCompare(b.nome));
+  const cont = {}; S.e.pessoas.forEach(p => cont[p.grupoId] = (cont[p.grupoId] || 0) + 1);
+  const semG = S.e.pessoas.filter(p => !grupo(p.grupoId)).length;
+  return `<section class="cx"><div class="in"><h2>IMPORTAR LISTA</h2>
+    <p class="sm">Cole uma pessoa por linha. Formato: <code>Nome ; Grupo</code> — o grupo pode ser o nome (“Grupo Genética”) ou o número (9). Dá para colar direto de uma planilha com duas colunas. Para professores ou forasteiros, use <code>Nome ; professor</code> ou <code>Nome ; forasteiro</code>. Nomes repetidos são ignorados.</p>
+    <form data-f="import" class="grid"><textarea name="texto" rows="7" placeholder="Maria Clara Souto ; 3&#10;João Pedro Freitas ; Grupo Genética&#10;Profa. Ana Lima ; professor"></textarea>
+    <label class="f">Se a linha não tiver grupo, colocar em<select name="grupoPadrao"><option value="">— deixar sem grupo —</option>${optG('', true)}</select></label>
+    <button class="btn" type="submit">IMPORTAR</button></form></div></section>
+  <section><div class="hrow"><h2>PESSOAS (${S.e.pessoas.length})</h2><span class="mut sm">${S.e.grupos.map(g => `${esc(g.nome.replace('Grupo ', ''))}: ${cont[g.id] || 0}`).join(' · ')}${semG ? ` · <b style="color:var(--p)">sem grupo: ${semG}</b>` : ''}</span></div>
+    <input data-in="pbusca" placeholder="Buscar pessoa" value="${esc(S.pbusca)}" style="margin-bottom:10px">
+    <div id="plist">${lista.slice(0, 80).map(p => `<form data-f="pessoa" data-id="${esc(p.id)}" class="pr"><input name="nome" value="${esc(p.nome)}" aria-label="Nome"><select name="tipo" aria-label="Tipo">${['aluno', 'forasteiro', 'professor'].map(t => `<option ${t === p.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select><select name="grupoId" aria-label="Grupo"><option value="">— sem grupo —</option>${optG(p.grupoId)}</select><span class="row" style="gap:6px">${av(p, 30)}<button class="btn sm" type="submit">OK</button>${p.avatar || p.frase || p.perfil ? `<button class="btn sm gh" type="button" data-a="limparPerfil" data-id="${esc(p.id)}" title="Apaga figurinha, foto e frase e libera o perfil para outro aparelho">LIMPAR PERFIL</button>` : ''}<button class="btn sm gh pk" type="button" data-a="remPessoa" data-id="${esc(p.id)}" aria-label="Remover">×</button></span></form>`).join('')}
+    ${lista.length > 80 ? `<p class="mut sm">Mostrando 80 de ${lista.length}. Use a busca.</p>` : ''}</div></section>`;
+};
+C.tokens = () => {
+  const A = S.adm; if (!A) return `<p class="mut">Carregando tokens…</p>`;
+  const reps = A.tokens.filter(t => t.papel === 'representante'), coords = A.tokens.filter(t => t.papel === 'coordenacao');
+  return `<section class="cx"><div class="in"><h2>GERAR TOKENS</h2>
+    <p class="sm">Cada token é a senha de <b>uma</b> sessão de representante (tablet ou celular da estação). Ao ser ativado, fica preso àquele aparelho e não pode ser usado de novo. Só quem tem sessão ativa consegue iniciar jogos e computar pontos; o resto do público só vê ranking e regras. Os códigos só aparecem aqui.</p>
+    <form data-f="tokens" class="fg"><label class="f">Quantidade<input type="number" name="quantidade" min="1" max="30" value="1"></label><label class="f">Rótulo (quem vai usar)<input name="rotulo" placeholder="Ex.: Tablet Est. 3 – Maria"></label><label class="f">Libera<select name="estacaoId"><option value="">Todas as estações</option>${S.e.estacoes.map(e => `<option value="${esc(e.id)}">Só a estação ${e.numero} · ${esc(e.disciplina)}</option>`).join('')}</select></label><button class="btn" type="submit" style="align-self:end">GERAR</button></form></div></section>
+  <section><h2>TOKENS DE REPRESENTANTE</h2>${reps.length ? `<table class="tbl stack"><thead><tr><th>Token</th><th>Rótulo</th><th>Estação</th><th>Status</th><th>Aparelho</th><th></th></tr></thead><tbody>${reps.map(t => `<tr><td data-l="Token"><span class="tok">${esc(t.token)}</span></td><td data-l="Rótulo">${esc(t.rotulo)}</td><td data-l="Estação">${t.estacaoId && estacao(t.estacaoId) ? 'Est. ' + estacao(t.estacaoId).numero : 'Todas'}</td><td data-l="Status"><b class="st-${t.status}">${t.status.toUpperCase()}</b>${t.ativadoEm ? `<br><small class="mut">${hhmm(t.ativadoEm)} · ${dataCurta(t.ativadoEm)}</small>` : ''}</td><td data-l="Aparelho">${esc(t.dispositivo)}</td><td>${t.status !== 'revogado' ? `<span class="row" style="gap:6px">${t.status === 'novo' ? `<button class="btn sm gh" data-a="copiar" data-v="${esc(t.token)}">COPIAR</button>` : ''}<button class="btn sm gh pk" data-a="revogar" data-id="${esc(t.id)}">REVOGAR</button></span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="vazio">Nenhum token gerado ainda.</div>'}</section>
+  <section><h2>SESSÕES DA COORDENAÇÃO</h2>${coords.map(t => `<div class="pr" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(t.rotulo)} <small class="mut">· ${t.ativadoEm ? hhmm(t.ativadoEm) + ' ' + dataCurta(t.ativadoEm) : ''}${t.euMesmo ? ' · este aparelho' : ''}</small></span>${t.euMesmo ? '' : `<button class="btn sm gh pk" data-a="revogar" data-id="${esc(t.id)}">ENCERRAR</button>`}</div>`).join('')}</section>`;
+};
+C.pontos = () => {
+  const A = S.adm; if (!A) return `<p class="mut">Carregando…</p>`;
+  return `<section class="cx"><div class="in"><h2>AJUSTE MANUAL</h2><p class="sm">Para bônus ou correções. Use número negativo para retirar pontos. Fica registrado com o motivo.</p>
+    <form data-f="ajuste" class="fg"><label class="f">Pessoa<input name="pessoa" list="dlp" required placeholder="Comece a digitar"></label><label class="f">Pontos<input type="number" name="pontos" required></label><label class="f">Motivo<input name="motivo" required></label><button class="btn" type="submit" style="align-self:end">LANÇAR</button></form>
+    <datalist id="dlp">${S.e.pessoas.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist></div></section>
+  <section><h2>LANÇAMENTOS (últimos ${A.pontos.length})</h2><table class="tbl stack"><thead><tr><th>Hora</th><th>Pessoa</th><th>Motivo</th><th style="text-align:right">Pts</th><th></th></tr></thead><tbody>${A.pontos.map(p => `<tr class="${p.anulado ? 'anul' : ''}"><td data-l="Hora">${hhmm(p.ts)}</td><td data-l="Pessoa">${esc(p.nome)}</td><td data-l="Motivo">${esc(p.motivo)}</td><td class="n" data-l="Pts">${p.pontos}</td><td><span class="row" style="gap:6px"><button class="btn sm gh ${p.anulado ? '' : 'pk'}" data-a="anular" data-id="${esc(p.id)}" data-d="${p.anulado ? 1 : 0}">${p.anulado ? 'DESFAZER' : 'ANULAR'}</button>${p.partidaId && !p.anulado ? `<button class="btn sm gh pk" data-a="anularPartida" data-id="${esc(p.partidaId)}">ANULAR PARTIDA</button>` : ''}</span></td></tr>`).join('')}</tbody></table></section>
+  <section class="cx hot"><div class="in"><h2 style="color:var(--p)">ZERAR EVENTO</h2><p class="sm">Apaga filas, partidas e pontos (mantém pessoas, grupos, estações e tokens). Use depois dos testes, antes do evento começar.</p><form data-f="zerar" class="row"><input name="confirmacao" placeholder="Digite ZERAR" style="flex:1 1 200px"><button class="btn pk" type="submit">ZERAR TUDO</button></form></div></section>`;
+};
+
+// ================================================================ render
+function render() {
+  if (!S.e) return;
+  let v = V[S.view] ? S.view : 'login';
+  if (NEEDS[v] && !NEEDS[v]()) v = S.view = 'login';
+  const sc = $('#sscroll'), st = sc ? sc.scrollTop : 0;
+  $('#app').innerHTML = V[v]();
+  const sc2 = $('#sscroll'); if (sc2) sc2.scrollTop = st;
+  ajustarFixo();
+  if (v === 'config' && S.ctab === 'estacoes') $$('form[data-f="est"]').forEach(ajustarEst);
+  renderNav(); tick();
+}
+function renderSeguro() {
+  const a = document.activeElement;
+  const digitando = a && a.closest && a.closest('#app') && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
+  if (S.view === 'config' || digitando || !$('#modal').hidden && S.view !== 'ranking') {
+    if (S.view === 'login') { const s = $('#sug'); if (s) s.innerHTML = sugestoes(); }
+    renderNav(); tick(); return;
+  }
+  const y = scrollY; render(); scrollTo(0, y);
+}
+function ajustarFixo() {
+  const fix = S.view === 'ranking' && innerWidth >= 1000 && innerHeight >= 560;
+  document.body.classList.toggle('rkfix', fix);
+  document.body.classList.toggle('telao', fix && !!S.telao);
+  if (fix) {
+    const h = el => el && getComputedStyle(el).display !== 'none' && !el.hidden ? el.offsetHeight : 0;
+    $('#app').style.setProperty('--alt', (innerHeight - h($('#topo')) - h($('#nav')) - h($('#demo'))) + 'px');
+  }
+}
+// rolagem automática das próximas rodadas (telão): desce devagar, pausa no fim e volta ao topo
+const ROLA = { pausa: 0, acc: 0 };
+setInterval(() => {
+  const sc = $('#sscroll'); if (!sc || !document.body.classList.contains('rkfix') || Date.now() < ROLA.pausa) return;
+  if (sc.scrollHeight - sc.clientHeight < 4) return;
+  if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) { ROLA.pausa = Date.now() + 4000; setTimeout(() => { sc.scrollTo({ top: 0, behavior: 'smooth' }); ROLA.pausa = Date.now() + 3000; }, 3500); return; }
+  ROLA.acc += .6; if (ROLA.acc >= 1) { sc.scrollTop += Math.floor(ROLA.acc); ROLA.acc %= 1; }
+}, 40);
+['pointerdown', 'wheel', 'touchstart'].forEach(t => document.addEventListener(t, ev => { if (ev.target.closest && ev.target.closest('#sscroll')) ROLA.pausa = Date.now() + 10000; }, { passive: true }));
+function renderNav() {
+  const it = [];
+  it.push(S.jog ? ['inicio', 'joystick', 'JOGAR'] : ['login', 'joystick', 'ENTRAR']);
+  it.push(['ranking', 'trofeu', 'RANKING'], ['regras', 'estrela', 'REGRAS']);
+  if (S.jog) it.push(['perfil', 'et', 'PERFIL']);
+  if (S.ses) it.push(['estacao', 'ecg', 'ESTAÇÃO']);
+  if (ehCoord()) it.push(['config', 'coroa', 'CONFIG']);
+  $('#nav').innerHTML = it.map(([v, i, l]) => `<button data-a="ir" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-current="${S.view === v ? 'page' : 'false'}">${ic(i, 22)}<span>${l}</span></button>`).join('');
+}
+function ir(v) {
+  if (v === 'login' && S.jog) v = 'inicio';
+  S.view = v; LS.set('view', v);
+  if (v === 'perfil') carregarMeus(true);
+  if (v !== 'perfil') { S.primeira = false; S.figSel = undefined; S.fotoNova = null; S.fraseNova = undefined; }
+  if (v === 'config') carregarAdmin();
+  render(); scrollTo(0, 0); agendar();
+}
+function tick() {
+  const c = cfg(), t = agora(), ini = +c.inicioMs || 0, fim = +c.fimMs || 0;
+  let l, alvo = 0;
+  if (!ini && !fim) l = 'HORÁRIO A DEFINIR';
+  else if (ini && t < ini) { l = 'O ARCADE 127 COMEÇA EM'; alvo = ini; }
+  else if (fim && t < fim) { l = 'FIM DO ARCADE EM'; alvo = fim; }
+  else l = 'GAME OVER';
+  const sub = ini && fim ? `${dataCurta(ini)} · ${hhmm(ini)} → ${dataCurta(fim) !== dataCurta(ini) ? dataCurta(fim) + ' ' : ''}${hhmm(fim)}` : '';
+  $$('[data-cd]').forEach(el => {
+    el.querySelector('[data-cdl]').textContent = l;
+    el.querySelector('[data-cdd]').textContent = alvo ? fmtCd(alvo - t) : (l === 'GAME OVER' ? 'FIM DE JOGO' : '--:--');
+    el.querySelector('[data-cds]').textContent = sub;
+    el.classList.toggle('over', l === 'GAME OVER');
+  });
+  $$('[data-tm]').forEach(el => { const s = Math.max(0, Math.floor((t - +el.dataset.tm) / 1000)); el.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); });
+  const falta = Math.max(0, Math.round((S.prox - Date.now()) / 1000));
+  $$('[data-upd]').forEach(el => el.textContent = `atualiza em ${falta}s`);
+  status();
+}
+
+// ================================================================ ações (cliques)
+const A = {};
+A.home = () => ir(S.jog ? 'inicio' : 'login');
+A.ir = b => ir(b.dataset.v);
+A.fecharModal = fecharModal;
+A.confOk = () => { fecharModal(); confRes && confRes(true); confRes = null; };
+A.confNo = () => { fecharModal(); confRes && confRes(false); confRes = null; };
+A.escolherJog = b => {
+  const p = pessoa(b.dataset.id), g = grupo(p.grupoId);
+  modal(`<div style="display:grid;gap:12px;justify-items:center;text-align:center">${av(p, 72)}<p class="lbl">CONFIRME</p><h2 style="color:#fff;margin:0">${esc(p.nome)}</h2><p class="mut">${esc(g ? g.nome : '')}</p><div class="row c"><button class="btn" data-a="souEu" data-id="${esc(p.id)}">SIM, SOU EU</button><button class="btn gh" data-a="fecharModal">NÃO SOU</button></div></div>`);
+};
+A.souEu = b => {
+  SOM.liga(); SOM.clique(); S.jog = b.dataset.id; LS.set('jogador', S.jog); S.busca = ''; S.meus = null; fecharModal();
+  const p = pessoa(S.jog);
+  if (p && !p.perfil && !p.avatar) { ir('perfil'); S.primeira = true; render(); } else ir('inicio');
+};
+A.fig = b => { S.figSel = b.dataset.v; S.fotoNova = null; SOM.liga(); SOM.clique(); const y = scrollY; render(); scrollTo(0, y); };
+A.sortear = () => { S.figSel = 'f:' + PADRAO[Math.floor(Math.random() * PADRAO.length)]; S.fotoNova = null; A.salvarPerfil(); };
+A.salvarPerfil = async () => {
+  const p = pessoa(S.jog); if (!p) return;
+  const d = { pessoaId: p.id, chave: chaveAparelho() };
+  const fr = $('#frase'); d.frase = fr ? fr.value : (p.frase || '');
+  if (S.fotoNova) d.foto = S.fotoNova; else if (S.figSel) d.avatar = S.figSel;
+  else if (!p.avatar) d.avatar = 'f:' + PADRAO[Math.abs(hash(p.id)) % PADRAO.length];
+  try {
+    const r = await fazer('salvarPerfil', d, 'Perfil salvo!');
+    if (d.foto) { FOTO[p.id] = { v: r.avatar, d: d.foto }; LS.set('foto_' + p.id, FOTO[p.id]); }
+    const prim = S.primeira; S.figSel = undefined; S.fotoNova = null; S.fraseNova = undefined; S.primeira = false;
+    await atualizar(); if (prim) ir('inicio'); else render();
+  } catch (x) { }
+};
+async function lerFoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+    const c = document.createElement('canvas'), L = 88; c.width = c.height = L;
+    const m = Math.min(img.naturalWidth, img.naturalHeight), x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, L, L);
+    let q = .8, d = c.toDataURL('image/jpeg', q);
+    while (d.length > 22000 && q > .3) { q -= .1; d = c.toDataURL('image/jpeg', q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+A.trocarJog = async () => { if (!(await confirmar('Sair deste jogador neste aparelho?', 'SAIR'))) return; S.jog = null; LS.del('jogador'); ir('login'); };
+A.entrarFila = b => {
+  SOM.liga();
+  const e = estacao(b.dataset.id), rods = rodadasAbertas(e), pv = rods.find(x => x.vagas > 0);
+  modal(`<div style="display:grid;gap:12px"><div class="row">${ic(e.icone, 44)}<div><div class="lbl">ESTAÇÃO ${e.numero}</div><h2 style="margin:0;color:#fff">${esc(e.disciplina)}</h2><div class="mut sm">${esc(e.nomeJogo)} · ${e.capacidade} por partida · ~${fmtMin(ciclo(e))} min por rodada</div></div></div>
+    <label class="f" for="selRod">Escolha a partida</label>
+    <select id="selRod" data-in="selRod" style="font-size:17px">${rods.map(x => `<option value="${x.r}" ${x.vagas ? '' : 'disabled'} ${pv && x.r === pv.r ? 'selected' : ''}>Partida ${x.r} · ~${hhmm(x.hora)} · ${x.vagas ? x.vagas + (x.vagas > 1 ? ' vagas' : ' vaga') : 'LOTADA'}</option>`).join('')}</select>
+    <div id="rodNomes">${rodNomes(e, pv ? pv.r : e.proxRodada)}</div>
+    <p class="mut sm">Deixe esta tela aberta: quando sua partida estiver chegando, aparece um aviso.</p>
+    <div class="row"><button class="btn" data-a="confFila" data-id="${esc(e.id)}" ${pv ? '' : 'disabled'}>INSCREVER</button><button class="btn gh" data-a="fecharModal">VOLTAR</button></div></div>`);
+};
+function rodNomes(e, r) {
+  const ins = inscritos(e, r);
+  return `<div class="prev"><b>Já inscritos na partida ${r}:</b> ${ins.length ? `<div class="pns" style="margin-top:6px">${ins.map(f => { const p = pessoa(f.pessoaId) || {}; return `<span class="pn">${av(p, 20)}${esc(p.nome)}</span>`; }).join('')}</div>` : '<span class="mut">ninguém ainda — chame seus amigos!</span>'}</div>`;
+}
+A.confFila = async b => {
+  const e = estacao(b.dataset.id), r = +$('#selRod').value;
+  try { await fazer('entrarFila', { pessoaId: S.jog, estacaoId: e.id, rodada: r }, `Inscrito na partida ${r}!`); fecharModal(); await atualizar(); } catch (x) { }
+};
+A.sairFila = async b => {
+  if (!(await confirmar('Sair desta partida? Sua vaga fica livre para outra pessoa.', 'SAIR', true))) return;
+  try { await fazer('sairFila', { filaId: b.dataset.id, pessoaId: S.jog }, 'Inscrição cancelada.'); await atualizar(); } catch (x) { }
+};
+A.telao = async () => {
+  S.telao = !S.telao;
+  try { if (S.telao && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); else if (!S.telao && document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
+  render();
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.telao) { S.telao = false; render(); } });
+A.som = () => { S.som = !S.som; LS.set('som', S.som); if (S.som) { SOM.liga(); SOM.top10(); } render(); };
+A.selEst = b => { S.est = b.dataset.id; LS.set('estSel', S.est); render(); };
+A.addRasc = b => {
+  const e = estAtual(); if (S.e.partidasAtivas[e.id]) return toast('Há uma partida em andamento. Finalize antes de montar outra.', 'erro');
+  const r = rasc(e), id = b.dataset.id;
+  if (naPartida(r).includes(id)) return toast('Já está escalado.');
+  if (r.modo === 'equipe') (r.equipes[r.alvo] || r.equipes[0]).membros.push(id); else r.jogadores.push(id);
+  S.buscaFila = ''; render();
+};
+A.remRasc = b => { const r = rasc(estAtual()), id = b.dataset.id; r.jogadores = r.jogadores.filter(x => x !== id); r.equipes.forEach(t => t.membros = t.membros.filter(x => x !== id)); render(); };
+A.limparRasc = () => { delete S.rasc[estAtual().id]; render(); };
+A.addEq = () => { const r = rasc(estAtual()); r.equipes.push({ nome: 'Equipe ' + String.fromCharCode(65 + r.equipes.length), membros: [] }); r.alvo = r.equipes.length - 1; render(); };
+A.remEq = b => { const r = rasc(estAtual()); r.equipes.splice(+b.dataset.i, 1); r.alvo = 0; render(); };
+A.alvoEq = b => { rasc(estAtual()).alvo = +b.dataset.i; render(); };
+A.chamar = () => {
+  const e = estAtual(); if (S.e.partidasAtivas[e.id]) return;
+  const r = rasc(e); let vagas = e.capacidade - naPartida(r).length;
+  const fila = GSCore.filaAtiva(S.e.fila, e.id).filter(f => f.rodada <= e.proxRodada && !naPartida(r).includes(f.pessoaId));
+  if (!fila.length) return toast(`Ninguém inscrito na partida ${e.proxRodada}. Use “+ partida” para puxar alguém de outra partida.`);
+  if (vagas <= 0) return toast('A partida já está cheia.');
+  for (const f of fila) {
+    if (vagas-- <= 0) break;
+    if (r.modo === 'equipe') r.equipes.slice().sort((a, b) => a.membros.length - b.membros.length)[0].membros.push(f.pessoaId);
+    else r.jogadores.push(f.pessoaId);
+  }
+  render();
+};
+A.iniciar = async () => {
+  SOM.liga();
+  const e = estAtual(), r = rasc(e);
+  if (r.modo === 'equipe' && r.equipes.filter(t => t.membros.length).length < 2 && !(await confirmar('Só há uma equipe com jogadores. Iniciar mesmo assim?', 'INICIAR'))) return;
+  try {
+    await fazer('partidaIniciar', { estacaoId: e.id, modo: r.modo, jogadores: r.jogadores, equipes: r.equipes });
+    delete S.rasc[e.id]; SOM.seq([392, 523, 784], .1); await atualizar();
+  } catch (x) { await atualizar(true); }
+};
+let plTimer = null;
+A.pl = b => {
+  const at = S.e.partidasAtivas[estAtual().id]; if (!at) return;
+  const pl = S.plac[at.id], i = b.dataset.i; pl[i] = (+pl[i] || 0) + (+b.dataset.d);
+  const el = $(`[data-pv="${i}"]`); if (el) el.textContent = pl[i];
+  SOM.liga(); SOM.clique();
+  clearTimeout(plTimer); plTimer = setTimeout(() => api('partidaPlacar', { partidaId: at.id, placar: pl }).catch(() => { }), 1500);
+};
+A.finalizar = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].aberto = true; render(); };
+A.fecharFin = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].aberto = false; render(); };
+A.venc = b => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id], i = +b.dataset.i; f.empate = false; f.vencedores = f.vencedores.includes(i) ? f.vencedores.filter(x => x !== i) : f.vencedores.concat(i); render(); };
+A.empate = () => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id]; f.empate = !f.empate; if (f.empate) f.vencedores = []; render(); };
+A.ordem = b => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id], i = +b.dataset.i; f.ordem = f.ordem.includes(i) ? f.ordem.filter(x => x !== i) : f.ordem.concat(i); render(); };
+A.limparOrdem = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].ordem = []; render(); };
+A.confirmarRes = async () => {
+  const e = estAtual(), at = S.e.partidasAtivas[e.id];
+  clearTimeout(plTimer);
+  try { await fazer('partidaFinalizar', { partidaId: at.id, resultado: resultadoDe(e, at) }); delete S.fin[at.id]; await atualizar(); } catch (x) { }
+};
+A.reabrir = async () => { const at = S.e.partidasAtivas[estAtual().id]; try { await fazer('partidaReabrir', { partidaId: at.id }); S.fin[at.id] = { aberto: true, vencedores: [], empate: false, ordem: [] }; await atualizar(); } catch (x) { } };
+A.computar = async () => {
+  SOM.liga();
+  const e = estAtual(), at = S.e.partidasAtivas[e.id];
+  try { const r = await fazer('partidaComputar', { partidaId: at.id }); delete S.plac[at.id]; celebrar(e, r.distribuicao || []); await atualizar(); } catch (x) { await atualizar(true); }
+};
+A.cancelar = async () => {
+  const at = S.e.partidasAtivas[estAtual().id];
+  if (!(await confirmar('Cancelar esta partida? Ninguém recebe pontos e os jogadores da fila voltam a aguardar.', 'CANCELAR PARTIDA', true))) return;
+  try { await fazer('partidaCancelar', { partidaId: at.id }, 'Partida cancelada.'); delete S.fin[at.id]; delete S.plac[at.id]; await atualizar(); } catch (x) { }
+};
+A.fecharArcade = () => { const el = $('#arcade'); el && el._fim(); };
+A.filaAdd = async b => { try { await fazer('filaAdicionar', { estacaoId: estAtual().id, pessoaId: b.dataset.id }, 'Adicionado à fila.'); S.buscaFila = ''; await atualizar(); } catch (x) { } };
+A.filaRem = async b => { if (!(await confirmar('Tirar esta pessoa da fila?', 'TIRAR', true))) return; try { await fazer('filaRemover', { filaId: b.dataset.id }); await atualizar(); } catch (x) { } };
+A.sairSessao = async () => {
+  const rep = papel() === 'representante';
+  if (!(await confirmar(rep ? 'Encerrar a sessão neste aparelho? <b>O token não poderá ser usado de novo</b> — será preciso um token novo da coordenação.' : 'Sair da coordenação neste aparelho?', 'ENCERRAR', true))) return;
+  sairSessao();
+};
+function sairSessao(silencioso) { S.ses = null; S.adm = null; LS.del('sessao'); if (!silencioso) toast('Sessão encerrada.'); ir(S.jog ? 'inicio' : 'login'); }
+A.ctab = b => { S.ctab = b.dataset.v; LS.set('ctab', S.ctab); if ((S.ctab === 'tokens' || S.ctab === 'pontos')) carregarAdmin(); render(); };
+A.remEst = async b => { if (!(await confirmar('Remover esta estação?', 'REMOVER', true))) return; try { await fazer('removerEstacao', { id: b.dataset.id }, 'Estação removida.'); await atualizar(); render(); } catch (x) { } };
+A.remGrupo = async b => { if (!(await confirmar('Remover este grupo?', 'REMOVER', true))) return; try { await fazer('removerGrupo', { id: b.dataset.id }, 'Grupo removido.'); await atualizar(); render(); } catch (x) { } };
+A.limparPerfil = async b => { if (!(await confirmar('Apagar figurinha, foto e frase desta pessoa e liberar o perfil para ser refeito?', 'LIMPAR', true))) return; try { await fazer('limparPerfil', { id: b.dataset.id }, 'Perfil limpo.'); await atualizar(); render(); } catch (x) { } };
+A.remPessoa = async b => { if (!(await confirmar('Remover esta pessoa?', 'REMOVER', true))) return; try { await fazer('removerPessoa', { id: b.dataset.id }, 'Removida.'); await atualizar(); render(); } catch (x) { } };
+A.revogar = async b => { if (!(await confirmar('Revogar este token? O aparelho que o usa perde o acesso na hora.', 'REVOGAR', true))) return; try { await fazer('revogarToken', { id: b.dataset.id }, 'Token revogado.'); await carregarAdmin(); } catch (x) { } };
+A.copiar = async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Token copiado.'); } catch (e) { toast('Copie manualmente: ' + b.dataset.v); } };
+A.anular = async b => { try { await fazer('anularPonto', { id: b.dataset.id, desfazer: b.dataset.d === '1' }, b.dataset.d === '1' ? 'Lançamento restaurado.' : 'Lançamento anulado.'); await carregarAdmin(); atualizar(true); } catch (x) { } };
+A.anularPartida = async b => { if (!(await confirmar('Anular TODOS os pontos desta partida?', 'ANULAR PARTIDA', true))) return; try { await fazer('anularPartida', { partidaId: b.dataset.id }, 'Partida anulada.'); await carregarAdmin(); atualizar(true); } catch (x) { } };
+A.resetDemo = async () => { if (!(await confirmar('Recomeçar a demonstração do zero?', 'RECOMEÇAR', true))) return; DemoRepo.resetar(); ['jogador', 'sessao', 'avisos', 'top10', 'view'].forEach(LS.del); S.jog = null; S.ses = null; S.rasc = {}; await atualizar(); ir('login'); };
+
+// ================================================================ formulários
+const F = {};
+F.cadastro = async f => {
+  const d = { nome: f.elements.nome.value, tipo: f.elements.tipo.value, grupoId: f.elements.grupoId ? f.elements.grupoId.value : '' };
+  try {
+    const p = await fazer(S.ses ? 'cadastrarPessoa' : 'autoCadastro', d, 'Cadastro feito!');
+    await atualizar();
+    if (S.ses) { S.buscaFila = p.nome; ir('estacao'); }
+    else { S.jog = p.id; LS.set('jogador', p.id); ir('inicio'); }
+  } catch (x) { }
+};
+F.token = async f => {
+  try {
+    const r = await fazer('ativarToken', { token: f.elements.token.value, dispositivo: f.elements.dispositivo.value }, 'Sessão de representante ativada!');
+    S.ses = r; LS.set('sessao', r); if (r.estacaoId) { S.est = r.estacaoId; LS.set('estSel', r.estacaoId); } ir('estacao');
+  } catch (x) { }
+};
+F.coord = async f => {
+  try {
+    const r = await fazer('loginCoordenacao', { senha: f.elements.senha.value, dispositivo: f.elements.dispositivo.value }, 'Bem-vinda, coordenação!');
+    S.ses = r; LS.set('sessao', r); ir('config');
+  } catch (x) { }
+};
+F.cfg = async f => {
+  const d = {}; [...f.elements].forEach(el => { if (!el.name) return; d[el.name] = el.type === 'checkbox' ? el.checked : el.value; });
+  d.inicioMs = d.inicio ? new Date(d.inicio).getTime() : 0; d.fimMs = d.fim ? new Date(d.fim).getTime() : 0;
+  if (d.inicioMs && d.fimMs && d.fimMs <= d.inicioMs) return toast('O fim precisa ser depois do início.', 'erro');
+  try { await fazer('salvarConfig', d, 'Evento salvo.'); await atualizar(); render(); } catch (x) { }
+};
+F.senha = async f => { try { await fazer('trocarSenha', { senha: f.elements.senha.value }, 'Senha trocada.'); f.reset(); } catch (x) { } };
+F.est = async f => { const d = lerEst(f); try { await fazer('salvarEstacao', d, 'Estação salva.'); if (!d.id) S.abertos.delete('enova'); await atualizar(); render(); } catch (x) { } };
+F.grupo = async f => { try { await fazer('salvarGrupo', { id: f.dataset.id, nome: f.elements.nome.value, icone: f.elements.icone.value, ordem: f.elements.ordem ? f.elements.ordem.value : '' }, 'Grupo salvo.'); await atualizar(); render(); } catch (x) { } };
+F.import = async f => {
+  try {
+    const r = await fazer('importarPessoas', { texto: f.elements.texto.value, grupoPadrao: f.elements.grupoPadrao.value });
+    toast(`${r.importados} importada(s) · ${r.atualizados || 0} com grupo atualizado · ${r.duplicados} já existente(s)${r.semGrupo.length ? ' · ' + r.semGrupo.length + ' sem grupo' : ''}`);
+    await atualizar(); render();
+  } catch (x) { }
+};
+F.pessoa = async f => { try { await fazer('salvarPessoa', { id: f.dataset.id, nome: f.elements.nome.value, tipo: f.elements.tipo.value, grupoId: f.elements.grupoId.value }, 'Salvo.'); await atualizar(); render(); } catch (x) { } };
+F.tokens = async f => {
+  try {
+    const cods = await fazer('gerarTokens', { quantidade: f.elements.quantidade.value, rotulo: f.elements.rotulo.value, estacaoId: f.elements.estacaoId.value });
+    await carregarAdmin();
+    modal(`<h2>TOKEN${cods.length > 1 ? 'S' : ''} GERADO${cods.length > 1 ? 'S' : ''}</h2><p class="sm">Entregue pessoalmente. Cada um abre uma única sessão.</p><div style="display:grid;gap:8px;margin:12px 0">${cods.map(c => `<div class="tok" style="font-size:22px">${esc(c)}</div>`).join('')}</div><button class="btn" data-a="fecharModal">OK</button>`);
+  } catch (x) { }
+};
+F.ajuste = async f => {
+  const n = N(f.elements.pessoa.value), p = S.e.pessoas.find(x => N(x.nome) === n);
+  if (!p) return toast('Escolha uma pessoa da lista.', 'erro');
+  try { await fazer('ajustarPontos', { pessoaId: p.id, pontos: f.elements.pontos.value, motivo: f.elements.motivo.value }, 'Pontos lançados.'); f.reset(); await carregarAdmin(); atualizar(true); } catch (x) { }
+};
+F.zerar = async f => {
+  if (!(await confirmar('Tem certeza? Isso apaga todas as filas, partidas e pontos.', 'ZERAR', true))) return;
+  try { await fazer('zerarEvento', { confirmacao: f.elements.confirmacao.value.trim().toUpperCase() }, 'Evento zerado.'); await carregarAdmin(); await atualizar(); render(); } catch (x) { }
+};
+
+// ================================================================ eventos
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-a]'); if (!b || !A[b.dataset.a]) return;
+  ev.preventDefault(); A[b.dataset.a](b, ev);
+});
+document.addEventListener('submit', ev => { const f = ev.target; ev.preventDefault(); if (F[f.dataset.f]) F[f.dataset.f](f); });
+document.addEventListener('input', ev => {
+  const el = ev.target, k = el.dataset && el.dataset.in;
+  if (k === 'buscaNome') { S.busca = el.value; $('#sug').innerHTML = sugestoes(); }
+  else if (k === 'buscaFila') { S.buscaFila = el.value; const pos = el.selectionStart; const y = scrollY; render(); const n = $('[data-in="buscaFila"]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } scrollTo(0, y); }
+  else if (k === 'rk') { S.rk = el.value; const f = N(S.rk), rx = {}; rixas().forEach(([a, b]) => { rx[a.pessoaId] = b.nome; rx[b.pessoaId] = a.nome; }); $('#rkall').innerHTML = S.e.ranking.filter(r => !f || N(r.nome).includes(f)).slice(0, 200).map(r => linhaRank(r, rx)).join(''); }
+  else if (k === 'pbusca') { S.pbusca = el.value; const pos = el.selectionStart; render(); const n = $('[data-in="pbusca"]'); n.focus(); n.setSelectionRange(pos, pos); }
+  else if (k === 'nomeEq') { rasc(estAtual()).equipes[+el.dataset.i].nome = el.value; }
+  else if (k === 'frase') { S.fraseNova = el.value; const c = $('#fc'); if (c) c.textContent = el.value.length; }
+  else if (k === 'selRod') { const e = estacao($('[data-a="confFila"]').dataset.id); $('#rodNomes').innerHTML = rodNomes(e, +el.value); }
+  const f = el.closest && el.closest('form[data-f="est"]'); if (f) ajustarEst(f);
+});
+document.addEventListener('change', async ev => {
+  const el = ev.target;
+  if (el.id === 'selRod') { const e = estacao($('[data-a="confFila"]').dataset.id); $('#rodNomes').innerHTML = rodNomes(e, +el.value); }
+  if (el.dataset && el.dataset.ch === 'foto' && el.files && el.files[0]) {
+    try { S.fotoNova = await lerFoto(el.files[0]); S.figSel = undefined; const y = scrollY; render(); scrollTo(0, y); } catch (e) { toast('Não consegui ler essa imagem. Tente outra (JPG ou PNG).', 'erro'); }
+  }
+  const f = el.closest && el.closest('form[data-f="est"]'); if (f) ajustarEst(f);
+});
+document.addEventListener('toggle', ev => { const d = ev.target; if (d.dataset && d.dataset.k) { d.open ? S.abertos.add(d.dataset.k) : S.abertos.delete(d.dataset.k); } }, true);
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#modal').hidden) A.confNo(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.e) { atualizar(true); agendar(); } });
+
+// ================================================================ início
+(async function iniciar() {
+  $('[data-a="home"]').innerHTML = logoHTML().replace('width="0" height="0"', 'width="27" height="27"');
+  if (!GAS && !API_URL) {
+    const d = $('#demo'); d.hidden = false;
+    d.innerHTML = `<span><b>MODO DEMONSTRAÇÃO</b> · dados de exemplo, guardados só neste aparelho · senha da coordenação: <b>arcade127</b></span><button data-a="resetDemo">RECOMEÇAR DEMO</button>`;
+  }
+  const v = LS.get('view', null);
+  S.view = v && V[v] ? v : (S.jog ? 'inicio' : S.ses ? 'estacao' : 'login');
+  await atualizar();
+  if (!S.e) { $('#app').innerHTML = `<div class="vazio" style="margin-top:20vh">Não consegui carregar o placar. <button class="lnk" onclick="location.reload()">Tentar de novo</button></div>`; setTimeout(iniciar, 8000); return; }
+  if (S.ses) { try { const ok = await api('minhaSessao'); if (!ok) { S.ses = null; LS.del('sessao'); } else { S.ses = Object.assign(S.ses, ok); LS.set('sessao', S.ses); } } catch (e) { } }
+  if (S.view === 'perfil') carregarMeus(true);
+  if (S.view === 'config') carregarAdmin();
+  render(); agendar();
+  setInterval(tick, 1000);
+  addEventListener('resize', () => { ajustarFixo(); if (S.view === 'login') { const h = $('.hero .logo'); if (h) h.style.setProperty('--s', clampS() + 'px'); } });
+})();
+}
+</script>
+</body>
+</html>

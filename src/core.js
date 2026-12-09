@@ -1,0 +1,785 @@
+// =====================================================================
+//  GAME STATION 127 — NÚCLEO DE REGRAS
+//  Este mesmo código roda no servidor (Apps Script) e no navegador
+//  (modo demonstração + prévias). Não edite só de um lado.
+// =====================================================================
+var GSCore = (function () {
+  'use strict';
+
+  var TABELAS = {
+    Pessoas:  ['id', 'nome', 'grupoId', 'tipo', 'criadoEm', 'avatar', 'frase', 'chave'],
+    Grupos:   ['id', 'nome', 'icone', 'ordem'],
+    Estacoes: ['id', 'numero', 'disciplina', 'grupoId', 'nomeJogo', 'icone', 'modo', 'sistema', 'paramsJson', 'regras', 'tempoMedio', 'capacidade', 'ativo'],
+    Fila:     ['id', 'estacaoId', 'pessoaId', 'status', 'entrouEm', 'por', 'rodada'],
+    Partidas: ['id', 'estacaoId', 'status', 'dadosJson', 'criadaEm', 'iniciadaEm', 'finalizadaEm', 'sessao'],
+    Pontos:   ['id', 'ts', 'pessoaId', 'grupoId', 'pontos', 'estacaoId', 'partidaId', 'motivo', 'sessao', 'anulado'],
+    Tokens:   ['id', 'token', 'rotulo', 'papel', 'estacaoId', 'status', 'criadoEm', 'ativadoEm', 'sessao', 'dispositivo'],
+    Fotos:    ['id', 'dados', 'ts']
+  };
+  var NUMERICAS = { criadoEm: 1, ordem: 1, numero: 1, tempoMedio: 1, capacidade: 1, ativo: 1, entrouEm: 1, criadaEm: 1, iniciadaEm: 1, finalizadaEm: 1, ts: 1, pontos: 1, anulado: 1, ativadoEm: 1, rodada: 1 };
+
+  var CONFIG_PADRAO = {
+    nomeEvento: 'Game Station 127',
+    subtitulo: 'Seminário Integrador',
+    inicio: '', fim: '', inicioMs: 0, fimMs: 0,
+    atualizacaoSeg: 30,
+    rankingSeg: 30,
+    somIntervaloMin: 10,
+    janelaMovimentoMin: 15,
+    maxFilasPorJogador: 2,
+    avisoMinutos: 5,
+    autoCadastro: true,
+    filaAntesDoInicio: false,
+    rixaDiferenca: 2,
+    rodadasAbertas: 12,
+    tempoAutomatico: true,
+    mediaAposPartidas: 2
+  };
+
+  var PARAMS_PADRAO = {
+    vitoria: 10, derrota: 2, empate: 5,
+    tabela: [10, 6, 4], demais: 2,
+    maiorVence: true, conversao: 'colocacao',
+    multiplicador: 1, teto: 20
+  };
+
+  var SISTEMAS = {
+    vitoria:   'Vitória / derrota',
+    colocacao: 'Colocação (pódio)',
+    internos:  'Pontos internos na partida'
+  };
+
+  // ---------------------------------------------------------------- util
+  function norm(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+  function erro(msg) { throw new Error(msg); }
+  function porId(lista) { var m = {}; lista.forEach(function (x) { m[x.id] = x; }); return m; }
+  function cfgDe(repo) {
+    var c = repo.getConfig() || {}, out = {};
+    Object.keys(CONFIG_PADRAO).forEach(function (k) { out[k] = (c[k] === undefined || c[k] === '') ? CONFIG_PADRAO[k] : c[k]; });
+    return out;
+  }
+  function paramsDe(est) {
+    var p = {}, src = est && est.params ? est.params : {};
+    Object.keys(PARAMS_PADRAO).forEach(function (k) { p[k] = src[k] === undefined || src[k] === '' ? PARAMS_PADRAO[k] : src[k]; });
+    if (!Array.isArray(p.tabela)) p.tabela = String(p.tabela).split(/[,; ]+/).map(Number).filter(isFinite);
+    ['vitoria', 'derrota', 'empate', 'demais', 'multiplicador', 'teto'].forEach(function (k) { p[k] = num(p[k]); });
+    p.maiorVence = p.maiorVence !== false && p.maiorVence !== 'false';
+    return p;
+  }
+  function estacaoPub(e) {
+    return {
+      id: e.id, numero: num(e.numero), disciplina: e.disciplina, grupoId: e.grupoId, nomeJogo: e.nomeJogo,
+      icone: e.icone, modo: e.modo || 'individual', sistema: e.sistema || 'vitoria', params: paramsDe({ params: e.params }),
+      regras: e.regras || '', tempoMedio: num(e.tempoMedio, 10) || 10, capacidade: num(e.capacidade, 2) || 2,
+      ativo: num(e.ativo, 1) ? 1 : 0
+    };
+  }
+
+  // ------------------------------------------------------- pontuação
+  function unidades(dados) {
+    if (dados.modo === 'equipe') {
+      return (dados.equipes || []).map(function (e, i) { return { idx: i, nome: e.nome || ('Equipe ' + (i + 1)), membros: e.membros || [] }; });
+    }
+    return (dados.jogadores || []).map(function (pid, i) { return { idx: i, nome: null, membros: [pid] }; });
+  }
+
+  // grupos de empate a partir de uma ordem [[idx..],[idx..]]
+  function porPlacar(U, placar, maiorVence) {
+    var arr = U.map(function (u) { return { idx: u.idx, s: num(placar && placar[u.idx]) }; });
+    arr.sort(function (a, b) { return maiorVence ? b.s - a.s : a.s - b.s; });
+    var grupos = [];
+    arr.forEach(function (x) {
+      var g = grupos[grupos.length - 1];
+      if (g && g.s === x.s) g.idx.push(x.idx); else grupos.push({ s: x.s, idx: [x.idx] });
+    });
+    return grupos.map(function (g) { return g.idx; });
+  }
+
+  // devolve [{pessoaId, pontos, rotulo, unidade, unidadeIdx, colocacao}]
+  function distribuir(est, dados, resultado) {
+    var P = paramsDe(est);
+    var U = unidades(dados);
+    var res = {}; // idx -> {pontos, rotulo, colocacao}
+    resultado = resultado || {};
+    var sis = est.sistema || 'vitoria';
+
+    function porColocacao(grupos) {
+      var pos = 1;
+      grupos.forEach(function (g) {
+        var pts = P.tabela[pos - 1] !== undefined ? num(P.tabela[pos - 1]) : P.demais;
+        g.forEach(function (i) { res[i] = { pontos: pts, colocacao: pos, rotulo: pos + 'º lugar' }; });
+        pos += g.length;
+      });
+    }
+    function porVitoria(vencedores, empate) {
+      U.forEach(function (u) {
+        if (empate) res[u.idx] = { pontos: P.empate, rotulo: 'Empate', colocacao: 1 };
+        else if (vencedores.indexOf(u.idx) >= 0) res[u.idx] = { pontos: P.vitoria, rotulo: 'Vitória', colocacao: 1 };
+        else res[u.idx] = { pontos: P.derrota, rotulo: 'Participação', colocacao: 2 };
+      });
+    }
+
+    if (sis === 'vitoria') {
+      porVitoria((resultado.vencedores || []).map(Number), !!resultado.empate);
+    } else if (sis === 'colocacao') {
+      var ordem = (resultado.ordem || []).map(Number);
+      var grupos = ordem.map(function (i) { return [i]; });
+      U.forEach(function (u) { if (ordem.indexOf(u.idx) < 0) grupos.push([u.idx]); });
+      var pos = 1;
+      grupos.forEach(function (g, gi) {
+        var dentro = gi < ordem.length;
+        g.forEach(function (i) {
+          var pts = dentro && P.tabela[pos - 1] !== undefined ? num(P.tabela[pos - 1]) : P.demais;
+          res[i] = { pontos: pts, colocacao: dentro ? pos : null, rotulo: dentro ? pos + 'º lugar' : 'Participação' };
+        });
+        pos += g.length;
+      });
+    } else { // internos
+      var gp = porPlacar(U, resultado.placar, P.maiorVence);
+      if (P.conversao === 'direto') {
+        U.forEach(function (u) {
+          var v = Math.round(num(resultado.placar && resultado.placar[u.idx]) * P.multiplicador);
+          if (P.teto > 0) v = Math.min(v, P.teto);
+          v = Math.max(0, v);
+          res[u.idx] = { pontos: v, rotulo: num(resultado.placar && resultado.placar[u.idx]) + ' pts no jogo' };
+        });
+        var p1 = 1; gp.forEach(function (g) { g.forEach(function (i) { res[i].colocacao = p1; }); p1 += g.length; });
+      } else if (P.conversao === 'vitoria') {
+        porVitoria(gp[0] || [], gp.length === 1 && U.length > 1);
+      } else {
+        porColocacao(gp);
+      }
+    }
+
+    var out = [];
+    U.forEach(function (u) {
+      var r = res[u.idx] || { pontos: 0, rotulo: '-' };
+      u.membros.forEach(function (pid) {
+        out.push({ pessoaId: pid, pontos: r.pontos, rotulo: r.rotulo, unidade: u.nome, unidadeIdx: u.idx, colocacao: r.colocacao || null });
+      });
+    });
+    return out;
+  }
+
+  function descreverPontuacao(est) {
+    var P = paramsDe(est);
+    var L = [];
+    var quem = est.modo === 'equipe' ? 'cada integrante da equipe' : 'o jogador';
+    if (est.sistema === 'vitoria') {
+      L.push('Vitória: ' + P.vitoria + ' pts para ' + quem + '.');
+      L.push('Derrota / participação: ' + P.derrota + ' pts.');
+      L.push('Empate: ' + P.empate + ' pts para todos.');
+    } else if (est.sistema === 'colocacao') {
+      P.tabela.forEach(function (v, i) { L.push((i + 1) + 'º lugar: ' + v + ' pts.'); });
+      L.push('Demais colocações: ' + P.demais + ' pts.');
+    } else {
+      L.push('Durante a partida são marcados pontos internos (' + (P.maiorVence ? 'quem fizer mais vence' : 'quem fizer menos vence') + ').');
+      if (P.conversao === 'direto') L.push('Ao final, os pontos internos viram tickets' + (P.multiplicador !== 1 ? ' (× ' + P.multiplicador + ')' : '') + (P.teto > 0 ? ', até ' + P.teto + ' pts por partida.' : '.'));
+      else if (P.conversao === 'vitoria') L.push('Quem vencer leva ' + P.vitoria + ' pts; os demais, ' + P.derrota + ' pts; empate geral, ' + P.empate + ' pts.');
+      else { P.tabela.forEach(function (v, i) { L.push((i + 1) + 'º lugar: ' + v + ' pts.'); }); L.push('Demais colocações: ' + P.demais + ' pts.'); }
+    }
+    if (est.modo === 'equipe') L.push('Jogo em equipe: os pontos da equipe vão para cada integrante.');
+    return L;
+  }
+
+  // ---------------------------------------------------------- ranking
+  function calcRanking(pessoas, pontos, agora, janelaMin) {
+    var corte = agora - janelaMin * 60000;
+    var tot = {}, antes = {}, rec = {}, jogos = {}, ult = {}, tinhaAntes = {};
+    pontos.forEach(function (p) {
+      if (num(p.anulado)) return;
+      var id = p.pessoaId, v = num(p.pontos), t = num(p.ts);
+      tot[id] = (tot[id] || 0) + v;
+      if (t < corte) { antes[id] = (antes[id] || 0) + v; tinhaAntes[id] = 1; } else rec[id] = (rec[id] || 0) + v;
+      if (p.partidaId) { jogos[id] = jogos[id] || {}; jogos[id][p.partidaId] = 1; }
+      ult[id] = Math.max(ult[id] || 0, t);
+    });
+    var pm = porId(pessoas);
+    function ordenar(mapa, ids) {
+      ids.sort(function (a, b) { return (mapa[b] - mapa[a]) || ((ult[a] || 0) - (ult[b] || 0)) || norm((pm[a] || {}).nome).localeCompare(norm((pm[b] || {}).nome)); });
+      var rk = {}, prevV = null, prevR = 0;
+      ids.forEach(function (id, i) { var v = mapa[id]; var r = v === prevV ? prevR : i + 1; rk[id] = r; prevV = v; prevR = r; });
+      return rk;
+    }
+    var idsNow = Object.keys(tot).filter(function (id) { return pm[id]; });
+    var idsAntes = Object.keys(tinhaAntes).filter(function (id) { return pm[id]; });
+    var rkNow = ordenar(tot, idsNow.slice());
+    var rkAntes = ordenar(antes, idsAntes.slice());
+    var lista = idsNow.map(function (id) {
+      var p = pm[id];
+      return {
+        pessoaId: id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo,
+        total: tot[id], rank: rkNow[id], rankAntes: rkAntes[id] || null,
+        delta: rkAntes[id] ? rkAntes[id] - rkNow[id] : null,
+        recentes: rec[id] || 0, partidas: Object.keys(jogos[id] || {}).length, ultimo: ult[id] || 0
+      };
+    });
+    lista.sort(function (a, b) { return a.rank - b.rank || norm(a.nome).localeCompare(norm(b.nome)); });
+    return lista;
+  }
+
+  // ----------------------------------------------------------- filas
+  function filaAtiva(fila, estacaoId) {
+    return fila.filter(function (f) { return f.estacaoId === estacaoId && f.status === 'aguardando'; })
+      .sort(function (a, b) { return (num(a.rodada) - num(b.rodada)) || (num(a.entrouEm) - num(b.entrouEm)); });
+  }
+  // tempo real por estação: duração média das partidas + espera média entre uma e outra
+  function temposReais(partidas, estacaoId, minimo) {
+    var ps = partidas.filter(function (p) { return p.estacaoId === estacaoId && p.status !== 'cancelada' && p.status !== 'anulada' && num(p.iniciadaEm); })
+      .sort(function (a, b) { return num(a.iniciadaEm) - num(b.iniciadaEm); });
+    var feitas = ps.filter(function (p) { return num(p.finalizadaEm) > num(p.iniciadaEm); }).slice(-8);
+    if (feitas.length < Math.max(1, num(minimo, 2))) return null;
+    var dur = feitas.reduce(function (a, p) { return a + (num(p.finalizadaEm) - num(p.iniciadaEm)); }, 0) / feitas.length / 60000;
+    var gaps = [];
+    for (var i = 1; i < ps.length; i++) {
+      var g = (num(ps[i].iniciadaEm) - num(ps[i - 1].finalizadaEm)) / 60000;
+      if (num(ps[i - 1].finalizadaEm) && g >= 0 && g <= 30) gaps.push(g);
+    }
+    gaps = gaps.slice(-8);
+    var esp = gaps.length ? gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length : 0;
+    var r1 = function (x) { return Math.round(x * 10) / 10; };
+    return { dur: r1(Math.max(.5, dur)), espera: r1(esp), ciclo: r1(Math.max(1, dur + esp)), n: feitas.length };
+  }
+  // próxima rodada (nº da partida) de uma estação = 1 + maior rodada já iniciada (canceladas não contam)
+  function proxRodada(partidas, estacaoId) {
+    var m = 0;
+    partidas.forEach(function (p) { if (p.estacaoId === estacaoId && p.status !== 'cancelada' && p.dados) m = Math.max(m, num(p.dados.rodada)); });
+    return m + 1;
+  }
+
+  // ------------------------------------------------------- sessões
+  function sessaoDe(repo, sessao) {
+    if (!sessao) return null;
+    var t = repo.all('Tokens').filter(function (x) { return x.sessao === sessao && x.status === 'ativado'; })[0];
+    return t || null;
+  }
+  var NIVEL = { publico: 0, representante: 1, coordenacao: 2 };
+  function exigir(repo, sessao, nivel) {
+    var t = sessaoDe(repo, sessao);
+    if (!t) erro('Sessão inválida ou revogada. Ative novamente com um token.');
+    if (NIVEL[t.papel] < NIVEL[nivel]) erro('Esta ação é só para a coordenação.');
+    return t;
+  }
+  function exigirEstacao(t, estacaoId) {
+    if (t.papel === 'representante' && t.estacaoId && t.estacaoId !== estacaoId) erro('Este token só libera a estação vinculada a ele.');
+  }
+  function codigo(repo) {
+    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+    for (var i = 0; i < 8; i++) { s += A.charAt(repo.rand(A.length)); if (i === 3) s += '-'; }
+    return s;
+  }
+
+  function tempoEvento(cfg, agora) {
+    var ini = num(cfg.inicioMs), fim = num(cfg.fimMs);
+    return { antes: ini && agora < ini, depois: fim && agora > fim };
+  }
+
+  function grupoPorTipo(repo, tipo, grupoId) {
+    if (tipo === 'forasteiro') return 'forasteiros';
+    if (tipo === 'professor') return 'professores';
+    if (grupoId && repo.all('Grupos').some(function (g) { return g.id === grupoId; })) return grupoId;
+    erro('Escolha o grupo do aluno.');
+  }
+
+  function criarPessoa(repo, nome, tipo, grupoId) {
+    nome = String(nome || '').replace(/\s+/g, ' ').trim();
+    if (nome.length < 3) erro('Digite o nome completo.');
+    if (['aluno', 'forasteiro', 'professor'].indexOf(tipo) < 0) erro('Tipo inválido.');
+    var n = norm(nome);
+    var existe = repo.all('Pessoas').filter(function (p) { return norm(p.nome) === n; })[0];
+    if (existe) erro('Já existe alguém cadastrado com esse nome: ' + existe.nome + '.');
+    var p = { id: 'p' + repo.uid(), nome: nome, grupoId: grupoPorTipo(repo, tipo, grupoId), tipo: tipo, criadoEm: repo.now() };
+    repo.insert('Pessoas', p);
+    return p;
+  }
+
+  // ------------------------------------------------------- estado
+  function estado(repo) {
+    var agora = repo.now();
+    var cfg = cfgDe(repo);
+    var pessoas = repo.all('Pessoas');
+    var grupos = repo.all('Grupos').sort(function (a, b) { return num(a.ordem) - num(b.ordem); });
+    var estacoes = repo.all('Estacoes').map(estacaoPub).sort(function (a, b) { return a.numero - b.numero; });
+    var fila = repo.all('Fila').filter(function (f) { return f.status === 'aguardando' || f.status === 'jogando'; });
+    var partidas = repo.all('Partidas');
+    estacoes.forEach(function (e) { e.proxRodada = proxRodada(partidas, e.id); e.tempoReal = temposReais(partidas, e.id, cfg.mediaAposPartidas); });
+    var pontos = repo.all('Pontos');
+    var ranking = calcRanking(pessoas, pontos, agora, num(cfg.janelaMovimentoMin, 15));
+
+    var grupoTot = {};
+    grupos.forEach(function (g) { grupoTot[g.id] = { grupoId: g.id, total: 0, recentes: 0, jogadores: 0 }; });
+    var corte = agora - num(cfg.janelaMovimentoMin, 15) * 60000;
+    pontos.forEach(function (p) {
+      if (num(p.anulado)) return;
+      var g = grupoTot[p.grupoId]; if (!g) return;
+      g.total += num(p.pontos); if (num(p.ts) >= corte) g.recentes += num(p.pontos);
+    });
+    ranking.forEach(function (r) { if (grupoTot[r.grupoId]) grupoTot[r.grupoId].jogadores++; });
+
+    var ativas = {}, contagem = {};
+    partidas.forEach(function (p) {
+      if (p.status === 'computada') contagem[p.estacaoId] = (contagem[p.estacaoId] || 0) + 1;
+      if (p.status === 'em_andamento' || p.status === 'finalizada') ativas[p.estacaoId] = { id: p.id, status: p.status, iniciadaEm: num(p.iniciadaEm), dados: p.dados };
+    });
+
+    var pm = porId(pessoas);
+    var recentes = pontos.filter(function (p) { return !num(p.anulado) && num(p.pontos) > 0; })
+      .sort(function (a, b) { return num(b.ts) - num(a.ts); }).slice(0, 20)
+      .map(function (p) { return { ts: num(p.ts), pessoaId: p.pessoaId, nome: (pm[p.pessoaId] || {}).nome || '?', pontos: num(p.pontos), estacaoId: p.estacaoId, motivo: p.motivo }; });
+
+    return {
+      agora: agora,
+      config: cfg,
+      grupos: grupos.map(function (g) { return { id: g.id, nome: g.nome, icone: g.icone, ordem: num(g.ordem) }; }),
+      estacoes: estacoes,
+      pessoas: pessoas.map(function (p) { return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || '', frase: p.frase || '', perfil: p.chave ? 1 : 0 }; }),
+      fila: fila.map(function (f) { return { id: f.id, estacaoId: f.estacaoId, pessoaId: f.pessoaId, status: f.status, entrouEm: num(f.entrouEm), rodada: num(f.rodada) || 1 }; }),
+      partidasAtivas: ativas,
+      partidasFeitas: contagem,
+      ranking: ranking,
+      grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
+      recentes: recentes
+    };
+  }
+
+  // ------------------------------------------------------- ações
+  var A = {};
+
+  A.estado = function (repo) { return estado(repo); };
+
+  A.meusPontos = function (repo, d) {
+    return repo.all('Pontos').filter(function (p) { return p.pessoaId === d.pessoaId && !num(p.anulado); })
+      .sort(function (a, b) { return num(b.ts) - num(a.ts); }).slice(0, 60)
+      .map(function (p) { return { ts: num(p.ts), pontos: num(p.pontos), motivo: p.motivo }; });
+  };
+
+  A.salvarPerfil = function (repo, d) {
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!p) erro('Jogador não encontrado.');
+    var chave = String(d.chave || '');
+    if (chave.length < 12) erro('Aparelho não identificado. Recarregue a página.');
+    if (p.chave && p.chave !== chave) erro('Este perfil já foi personalizado em outro aparelho. Peça à coordenação para liberar.');
+    var patch = { chave: chave };
+    if (d.frase !== undefined) patch.frase = String(d.frase || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (d.foto) {
+      var foto = String(d.foto);
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(foto) || foto.length > 24000) erro('Foto inválida ou grande demais.');
+      var ex = repo.all('Fotos').filter(function (x) { return x.id === p.id; })[0];
+      if (ex) repo.update('Fotos', p.id, { dados: foto, ts: repo.now() }); else repo.insert('Fotos', { id: p.id, dados: foto, ts: repo.now() });
+      patch.avatar = 'foto:' + repo.now();
+    } else if (d.avatar !== undefined) {
+      if (!/^f:[a-z0-9]{2,20}$/.test(String(d.avatar))) erro('Figurinha inválida.');
+      patch.avatar = d.avatar;
+    }
+    repo.update('Pessoas', p.id, patch);
+    return { avatar: patch.avatar || p.avatar, frase: patch.frase !== undefined ? patch.frase : p.frase };
+  };
+
+  A.fotos = function (repo, d) {
+    var ids = (d.ids || []).slice(0, 200), out = {};
+    repo.all('Fotos').forEach(function (f) { if (ids.indexOf(f.id) >= 0) out[f.id] = f.dados; });
+    return out;
+  };
+
+  A.minhaSessao = function (repo, d, sessao) {
+    var t = sessaoDe(repo, sessao);
+    return t ? { papel: t.papel, estacaoId: t.estacaoId || '', rotulo: t.rotulo } : null;
+  };
+
+  A.entrarFila = function (repo, d) {
+    var cfg = cfgDe(repo), agora = repo.now(), te = tempoEvento(cfg, agora);
+    if (te.depois) erro('O arcade já terminou.');
+    if (te.antes && !cfg.filaAntesDoInicio) erro('As filas abrem quando o arcade começar.');
+    var pessoa = repo.all('Pessoas').filter(function (p) { return p.id === d.pessoaId; })[0];
+    if (!pessoa) erro('Jogador não encontrado.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est || !num(est.ativo, 1)) erro('Estação indisponível.');
+    var minhas = repo.all('Fila').filter(function (f) { return f.pessoaId === pessoa.id && (f.status === 'aguardando' || f.status === 'jogando'); });
+    if (minhas.some(function (f) { return f.estacaoId === est.id; })) erro('Você já está nessa fila.');
+    var lim = num(cfg.maxFilasPorJogador, 2);
+    if (lim > 0 && minhas.length >= lim && !d.porRepresentante) erro('Você já está em ' + minhas.length + ' fila(s). Limite: ' + lim + '.');
+    var prox = proxRodada(repo.all('Partidas'), est.id), cap = Math.max(1, num(est.capacidade, 2));
+    var ocup = {};
+    repo.all('Fila').forEach(function (x) { if (x.estacaoId === est.id && x.status === 'aguardando') ocup[num(x.rodada)] = (ocup[num(x.rodada)] || 0) + 1; });
+    var rod = num(d.rodada);
+    if (!rod) { rod = prox; while ((ocup[rod] || 0) >= cap) rod++; }
+    if (rod < prox) erro('A partida ' + rod + ' já começou. Escolha a partida ' + prox + ' ou uma seguinte.');
+    if (!d.porRepresentante) {
+      if (rod > prox + num(cfg.rodadasAbertas, 12) - 1) erro('Só dá para se inscrever até a partida ' + (prox + num(cfg.rodadasAbertas, 12) - 1) + '.');
+      if ((ocup[rod] || 0) >= cap) erro('A partida ' + rod + ' está lotada. Escolha outra.');
+    }
+    var f = { id: 'f' + repo.uid(), estacaoId: est.id, pessoaId: pessoa.id, status: 'aguardando', entrouEm: agora, por: d.por || 'jogador', rodada: rod };
+    repo.insert('Fila', f);
+    return f;
+  };
+
+  A.sairFila = function (repo, d) {
+    var f = repo.all('Fila').filter(function (x) { return x.id === d.filaId; })[0];
+    if (!f) erro('Inscrição não encontrada.');
+    if (f.pessoaId !== d.pessoaId) erro('Você só pode sair da sua própria fila.');
+    if (f.status !== 'aguardando') erro('Sua partida já começou.');
+    repo.update('Fila', f.id, { status: 'saiu' });
+    return true;
+  };
+
+  A.autoCadastro = function (repo, d) {
+    var cfg = cfgDe(repo);
+    if (!cfg.autoCadastro) erro('O cadastro está fechado. Procure a coordenação.');
+    if (d.tipo !== 'forasteiro' && d.tipo !== 'professor') erro('Escolha Forasteiro ou Professor.');
+    return criarPessoa(repo, d.nome, d.tipo);
+  };
+
+  A.ativarToken = function (repo, d) {
+    var cod = String(d.token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var t = repo.all('Tokens').filter(function (x) { return x.papel !== 'coordenacao' && String(x.token).replace(/[^A-Z0-9]/g, '') === cod; })[0];
+    if (!t) erro('Token não encontrado.');
+    if (t.status === 'revogado') erro('Este token foi revogado pela coordenação.');
+    if (t.status === 'ativado') erro('Este token já foi usado. Cada token abre uma única sessão.');
+    var sessao = 's' + repo.uid() + repo.uid();
+    repo.update('Tokens', t.id, { status: 'ativado', ativadoEm: repo.now(), sessao: sessao, dispositivo: String(d.dispositivo || '').slice(0, 60) });
+    return { sessao: sessao, papel: t.papel, estacaoId: t.estacaoId || '', rotulo: t.rotulo };
+  };
+
+  A.loginCoordenacao = function (repo, d) {
+    var senha = repo.getSecret('SENHA_COORDENACAO') || 'arcade127';
+    if (String(d.senha || '') !== String(senha)) erro('Senha incorreta.');
+    var sessao = 'c' + repo.uid() + repo.uid();
+    repo.insert('Tokens', { id: 't' + repo.uid(), token: '(senha)', rotulo: 'Coordenação · ' + String(d.dispositivo || 'aparelho').slice(0, 40), papel: 'coordenacao', estacaoId: '', status: 'ativado', criadoEm: repo.now(), ativadoEm: repo.now(), sessao: sessao, dispositivo: String(d.dispositivo || '').slice(0, 60) });
+    return { sessao: sessao, papel: 'coordenacao', estacaoId: '', rotulo: 'Coordenação' };
+  };
+
+  // ---- representante
+  A.filaAdicionar = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
+    return A.entrarFila(repo, { pessoaId: d.pessoaId, estacaoId: d.estacaoId, rodada: d.rodada, porRepresentante: true, por: t.rotulo });
+  };
+  A.filaRemover = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante');
+    var f = repo.all('Fila').filter(function (x) { return x.id === d.filaId; })[0];
+    if (!f) erro('Inscrição não encontrada.');
+    exigirEstacao(t, f.estacaoId);
+    repo.update('Fila', f.id, { status: 'removido' });
+    return true;
+  };
+  A.cadastrarPessoa = function (repo, d, s) {
+    exigir(repo, s, 'representante');
+    return criarPessoa(repo, d.nome, d.tipo, d.grupoId);
+  };
+
+  function partidaAtiva(repo, estacaoId) {
+    return repo.all('Partidas').filter(function (p) { return p.estacaoId === estacaoId && (p.status === 'em_andamento' || p.status === 'finalizada'); })[0];
+  }
+  function validarDados(repo, d) {
+    var pm = porId(repo.all('Pessoas'));
+    var dados = { modo: d.modo === 'equipe' ? 'equipe' : 'individual' };
+    var vistos = {};
+    function ok(pid) { if (!pm[pid]) erro('Jogador inválido na partida.'); if (vistos[pid]) erro(pm[pid].nome + ' aparece duas vezes.'); vistos[pid] = 1; return pid; }
+    if (dados.modo === 'equipe') {
+      dados.equipes = (d.equipes || []).map(function (e, i) { return { nome: String(e.nome || ('Equipe ' + (i + 1))).slice(0, 30), membros: (e.membros || []).map(ok) }; })
+        .filter(function (e) { return e.membros.length; });
+      if (dados.equipes.length < 1) erro('Adicione pelo menos uma equipe com jogadores.');
+    } else {
+      dados.jogadores = (d.jogadores || []).map(ok);
+      if (dados.jogadores.length < 1) erro('Adicione pelo menos um jogador.');
+    }
+    return dados;
+  }
+  function todos(dados) { return unidades(dados).reduce(function (a, u) { return a.concat(u.membros); }, []); }
+
+  A.partidaIniciar = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
+    var cfg = cfgDe(repo), agora = repo.now(), te = tempoEvento(cfg, agora);
+    if (te.depois) erro('O arcade já terminou — não é possível iniciar novas partidas.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est) erro('Estação não encontrada.');
+    if (partidaAtiva(repo, est.id)) erro('Já existe uma partida aberta nesta estação. Atualize a tela.');
+    var dados = validarDados(repo, d);
+    dados.placar = {};
+    dados.rodada = proxRodada(repo.all('Partidas'), est.id);
+    var p = { id: 'm' + repo.uid(), estacaoId: est.id, status: 'em_andamento', dados: dados, criadaEm: agora, iniciadaEm: agora, finalizadaEm: '', sessao: s };
+    repo.insert('Partidas', p);
+    var ids = todos(dados);
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === est.id && f.status === 'aguardando' && ids.indexOf(f.pessoaId) >= 0) repo.update('Fila', f.id, { status: 'jogando' });
+    });
+    return p;
+  };
+
+  function partidaDaSessao(repo, d, s) {
+    var t = exigir(repo, s, 'representante');
+    var p = repo.all('Partidas').filter(function (x) { return x.id === d.partidaId; })[0];
+    if (!p) erro('Partida não encontrada.');
+    exigirEstacao(t, p.estacaoId);
+    return p;
+  }
+
+  A.partidaPlacar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'em_andamento') erro('A partida não está em andamento.');
+    var dados = p.dados; dados.placar = d.placar || {};
+    repo.update('Partidas', p.id, { dados: dados });
+    return true;
+  };
+
+  A.partidaFinalizar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'em_andamento') erro('A partida não está em andamento.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === p.estacaoId; })[0];
+    var dados = p.dados; var res = d.resultado || {};
+    if (res.placar) dados.placar = res.placar; else res.placar = dados.placar;
+    var e2 = estacaoPub(est);
+    if (e2.sistema === 'vitoria' && !res.empate && !(res.vencedores || []).length) erro('Escolha quem venceu (ou marque empate).');
+    if (e2.sistema === 'colocacao' && !(res.ordem || []).length) erro('Defina pelo menos o 1º lugar.');
+    dados.resultado = res;
+    dados.distribuicao = distribuir(e2, dados, res);
+    repo.update('Partidas', p.id, { status: 'finalizada', finalizadaEm: repo.now(), dados: dados });
+    return { id: p.id, distribuicao: dados.distribuicao };
+  };
+
+  A.partidaReabrir = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status !== 'finalizada') erro('Só dá para corrigir antes de computar.');
+    var dados = p.dados; delete dados.distribuicao; delete dados.resultado;
+    repo.update('Partidas', p.id, { status: 'em_andamento', finalizadaEm: '', dados: dados });
+    return true;
+  };
+
+  A.partidaComputar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status === 'computada') return { jaComputada: true, distribuicao: p.dados.distribuicao };
+    if (p.status !== 'finalizada') erro('Finalize o jogo antes de computar.');
+    var est = estacaoPub(repo.all('Estacoes').filter(function (e) { return e.id === p.estacaoId; })[0]);
+    var pm = porId(repo.all('Pessoas'));
+    var agora = repo.now();
+    var linhas = p.dados.distribuicao.map(function (x) {
+      return { id: 'x' + repo.uid(), ts: agora, pessoaId: x.pessoaId, grupoId: (pm[x.pessoaId] || {}).grupoId || '', pontos: num(x.pontos), estacaoId: p.estacaoId, partidaId: p.id, motivo: 'Estação ' + est.numero + ' · ' + est.disciplina + ' · ' + x.rotulo, sessao: s, anulado: 0 };
+    });
+    repo.insertMany('Pontos', linhas);
+    repo.update('Partidas', p.id, { status: 'computada' });
+    var ids = todos(p.dados);
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === p.estacaoId && f.status === 'jogando' && ids.indexOf(f.pessoaId) >= 0) repo.update('Fila', f.id, { status: 'concluido' });
+    });
+    return { distribuicao: p.dados.distribuicao };
+  };
+
+  A.partidaCancelar = function (repo, d, s) {
+    var p = partidaDaSessao(repo, d, s);
+    if (p.status === 'computada') erro('Partida já computada. Peça à coordenação para anular.');
+    repo.update('Partidas', p.id, { status: 'cancelada' });
+    repo.all('Fila').forEach(function (f) {
+      if (f.estacaoId === p.estacaoId && f.status === 'jogando') repo.update('Fila', f.id, { status: 'aguardando' });
+    });
+    return true;
+  };
+
+  // ---- coordenação
+  A.adminDados = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var pm = porId(repo.all('Pessoas'));
+    return {
+      tokens: repo.all('Tokens').filter(function (t) { return t.papel !== 'coordenacao' || t.status === 'ativado'; })
+        .map(function (t) { return { id: t.id, token: t.token, rotulo: t.rotulo, papel: t.papel, estacaoId: t.estacaoId, status: t.status, criadoEm: t.criadoEm, ativadoEm: t.ativadoEm, dispositivo: t.dispositivo, euMesmo: t.sessao === s }; }),
+      pontos: repo.all('Pontos').sort(function (a, b) { return b.ts - a.ts; }).slice(0, 300)
+        .map(function (p) { return { id: p.id, ts: p.ts, nome: (pm[p.pessoaId] || {}).nome || '?', pontos: p.pontos, motivo: p.motivo, partidaId: p.partidaId, anulado: num(p.anulado) }; }),
+      estacoesCompletas: repo.all('Estacoes').map(estacaoPub)
+    };
+  };
+
+  A.salvarConfig = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var atual = cfgDe(repo), novo = {};
+    Object.keys(CONFIG_PADRAO).forEach(function (k) {
+      var v = d[k] === undefined ? atual[k] : d[k];
+      if (typeof CONFIG_PADRAO[k] === 'number') v = num(v, CONFIG_PADRAO[k]);
+      if (typeof CONFIG_PADRAO[k] === 'boolean') v = v === true || v === 'true';
+      novo[k] = v;
+    });
+    novo.atualizacaoSeg = Math.max(15, Math.min(120, novo.atualizacaoSeg));
+    novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
+    novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
+    repo.setConfig(novo);
+    return novo;
+  };
+
+  A.trocarSenha = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (String(d.senha || '').length < 6) erro('Use pelo menos 6 caracteres.');
+    repo.setSecret('SENHA_COORDENACAO', String(d.senha));
+    return true;
+  };
+
+  A.salvarGrupo = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var nome = String(d.nome || '').trim(); if (!nome) erro('Dê um nome ao grupo.');
+    var lista = repo.all('Grupos');
+    if (d.id && lista.some(function (g) { return g.id === d.id; })) { repo.update('Grupos', d.id, { nome: nome, icone: d.icone || 'joystick', ordem: num(d.ordem) }); return true; }
+    repo.insert('Grupos', { id: 'g' + repo.uid(), nome: nome, icone: d.icone || 'joystick', ordem: num(d.ordem, lista.length + 1) });
+    return true;
+  };
+  A.removerGrupo = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (d.id === 'forasteiros' || d.id === 'professores') erro('Forasteiros e Professores são grupos fixos.');
+    if (repo.all('Pessoas').some(function (p) { return p.grupoId === d.id; })) erro('Há pessoas nesse grupo. Mova-as antes de remover.');
+    repo.remove('Grupos', d.id); return true;
+  };
+
+  A.salvarEstacao = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var e = {
+      numero: num(d.numero), disciplina: String(d.disciplina || '').trim(), grupoId: d.grupoId || '', nomeJogo: String(d.nomeJogo || '').trim(),
+      icone: d.icone || 'joystick', modo: d.modo === 'equipe' ? 'equipe' : 'individual',
+      sistema: SISTEMAS[d.sistema] ? d.sistema : 'vitoria', params: paramsDe({ params: d.params || {} }),
+      regras: String(d.regras || ''), tempoMedio: Math.max(1, num(d.tempoMedio, 10)), capacidade: Math.max(1, num(d.capacidade, 2)), ativo: d.ativo ? 1 : 0
+    };
+    if (!e.disciplina) erro('Informe a disciplina.');
+    if (d.id && repo.all('Estacoes').some(function (x) { return x.id === d.id; })) repo.update('Estacoes', d.id, e);
+    else { e.id = 'e' + repo.uid(); repo.insert('Estacoes', e); }
+    return true;
+  };
+  A.removerEstacao = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (repo.all('Pontos').some(function (p) { return p.estacaoId === d.id; })) erro('Essa estação já tem pontos computados. Desative em vez de remover.');
+    repo.remove('Estacoes', d.id); return true;
+  };
+
+  A.importarPessoas = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var grupos = repo.all('Grupos');
+    function acharGrupo(txt) {
+      var n = norm(txt); if (!n) return null;
+      var g = grupos.filter(function (x) { return norm(x.nome) === n || x.id === txt; })[0];
+      if (g) return g.id;
+      var dig = n.replace(/\D/g, '');
+      if (dig) { g = grupos.filter(function (x) { return String(num(x.ordem)) === dig; })[0]; if (g) return g.id; }
+      g = grupos.filter(function (x) { return norm(x.nome).indexOf(n) >= 0; })[0];
+      return g ? g.id : null;
+    }
+    var existentes = {}; repo.all('Pessoas').forEach(function (p) { existentes[norm(p.nome)] = p; });
+    var novos = [], dup = 0, semGrupo = [], atualizados = 0;
+    String(d.texto || '').split(/\r?\n/).forEach(function (linha) {
+      var partes = linha.split(/\t|;/).map(function (x) { return x.trim(); });
+      var nome = (partes[0] || '').replace(/^\d+[\s.)-]+/, '').replace(/[^\p{L}\p{M}' .-]/gu, '').replace(/\s+/g, ' ').trim();
+      if (nome.length < 3) return;
+      var ja = existentes[norm(nome)];
+      if (ja) {
+        var g2 = acharGrupo(partes[1]);
+        if (ja.id && g2 && g2 !== ja.grupoId) { repo.update('Pessoas', ja.id, { grupoId: g2 }); atualizados++; } else dup++;
+        return;
+      }
+      var tipo = 'aluno', gid = acharGrupo(partes[1]) || d.grupoPadrao || '';
+      var t2 = norm(partes[2] || partes[1]);
+      if (t2 === 'professor' || t2 === 'professora') { tipo = 'professor'; gid = 'professores'; }
+      if (t2 === 'forasteiro' || t2 === 'forasteira') { tipo = 'forasteiro'; gid = 'forasteiros'; }
+      if (!gid) { semGrupo.push(nome); gid = ''; }
+      existentes[norm(nome)] = { id: '' };
+      novos.push({ id: 'p' + repo.uid(), nome: nome, grupoId: gid, tipo: tipo, criadoEm: repo.now(), avatar: '', frase: '', chave: '' });
+    });
+    if (novos.length) repo.insertMany('Pessoas', novos);
+    return { importados: novos.length, atualizados: atualizados, duplicados: dup, semGrupo: semGrupo };
+  };
+
+  A.salvarPessoa = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.id; })[0];
+    if (!p) erro('Pessoa não encontrada.');
+    var tipo = ['aluno', 'forasteiro', 'professor'].indexOf(d.tipo) >= 0 ? d.tipo : p.tipo;
+    var nome = String(d.nome || p.nome).replace(/\s+/g, ' ').trim();
+    repo.update('Pessoas', p.id, { nome: nome, tipo: tipo, grupoId: grupoPorTipo(repo, tipo, d.grupoId) });
+    return true;
+  };
+  A.limparPerfil = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Pessoas', d.id, { avatar: '', frase: '', chave: '' });
+    if (repo.all('Fotos').some(function (f) { return f.id === d.id; })) repo.remove('Fotos', d.id);
+    return true;
+  };
+  A.removerPessoa = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (repo.all('Pontos').some(function (p) { return p.pessoaId === d.id && !num(p.anulado); })) erro('Essa pessoa já tem pontos. Anule os pontos antes de remover.');
+    repo.remove('Pessoas', d.id); return true;
+  };
+
+  A.gerarTokens = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var qtd = Math.max(1, Math.min(30, num(d.quantidade, 1)));
+    var novos = [];
+    var usados = {}; repo.all('Tokens').forEach(function (t) { usados[t.token] = 1; });
+    for (var i = 0; i < qtd; i++) {
+      var c; do { c = codigo(repo); } while (usados[c]); usados[c] = 1;
+      novos.push({ id: 't' + repo.uid(), token: c, rotulo: String(d.rotulo || 'Representante').slice(0, 50) + (qtd > 1 ? ' #' + (i + 1) : ''), papel: 'representante', estacaoId: d.estacaoId || '', status: 'novo', criadoEm: repo.now(), ativadoEm: '', sessao: '', dispositivo: '' });
+    }
+    repo.insertMany('Tokens', novos);
+    return novos.map(function (t) { return t.token; });
+  };
+  A.revogarToken = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Tokens', d.id, { status: 'revogado' }); return true;
+  };
+
+  A.anularPonto = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Pontos', d.id, { anulado: d.desfazer ? 0 : 1 }); return true;
+  };
+  A.anularPartida = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.all('Pontos').forEach(function (p) { if (p.partidaId === d.partidaId) repo.update('Pontos', p.id, { anulado: 1 }); });
+    repo.update('Partidas', d.partidaId, { status: 'anulada' });
+    return true;
+  };
+  A.ajustarPontos = function (repo, d, s) {
+    var t = exigir(repo, s, 'coordenacao');
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!p) erro('Pessoa não encontrada.');
+    var v = Math.round(num(d.pontos)); if (!v) erro('Informe a quantidade de pontos.');
+    repo.insert('Pontos', { id: 'x' + repo.uid(), ts: repo.now(), pessoaId: p.id, grupoId: p.grupoId, pontos: v, estacaoId: '', partidaId: '', motivo: 'Ajuste da coordenação: ' + String(d.motivo || '').slice(0, 80), sessao: s, anulado: 0 });
+    return true;
+  };
+  A.zerarEvento = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    if (d.confirmacao !== 'ZERAR') erro('Digite ZERAR para confirmar.');
+    repo.clear('Fila'); repo.clear('Partidas'); repo.clear('Pontos');
+    return true;
+  };
+
+  var LEITURA = { estado: 1, minhaSessao: 1, adminDados: 1, meusPontos: 1, fotos: 1 };
+  var RANKING = { partidaComputar: 1, anularPonto: 1, anularPartida: 1, ajustarPontos: 1, zerarEvento: 1, salvarPessoa: 1, importarPessoas: 1, removerPessoa: 1, salvarGrupo: 1 };
+
+  function executar(repo, acao, dados, sessao) {
+    if (!A[acao]) erro('Ação desconhecida: ' + acao);
+    return A[acao](repo, dados || {}, sessao || '');
+  }
+
+  // ------------------------------------------------------- dados iniciais
+  function sementes() {
+    var g = [
+      ['g1', 'Grupo Citologia', 'celula'], ['g2', 'Grupo Histologia', 'tecido'], ['g3', 'Grupo Anatomia I', 'femur'],
+      ['g4', 'Grupo Anatomia II', 'coracao'], ['g5', 'Grupo Bioquímica I', 'molecula'], ['g6', 'Grupo Bioquímica II', 'mitocondria'],
+      ['g7', 'Grupo Biofísica', 'atomo'], ['g8', 'Grupo Fisiologia', 'pulmoes'], ['g9', 'Grupo Genética', 'dna'],
+      ['forasteiros', 'Forasteiros', 'alien'], ['professores', 'Professores', 'capelo']
+    ].map(function (x, i) { return { id: x[0], nome: x[1], icone: x[2], ordem: i + 1 }; });
+    var e = [
+      [1, 'Citologia', 'g1', 'celula'], [2, 'Histologia', 'g2', 'tecido'], [3, 'Anatomia I', 'g3', 'femur'],
+      [4, 'Anatomia II', 'g4', 'coracao'], [5, 'Bioquímica I', 'g5', 'molecula'], [6, 'Bioquímica II', 'g6', 'mitocondria'],
+      [7, 'Biofísica', 'g7', 'atomo'], [8, 'Fisiologia', 'g8', 'pulmoes'], [9, 'Genética', 'g9', 'dna']
+    ].map(function (x) {
+      return { id: 'e' + x[0], numero: x[0], disciplina: x[1], grupoId: x[2], nomeJogo: 'Jogo de ' + x[1], icone: x[3], modo: 'individual', sistema: 'vitoria', params: paramsDe({}), regras: '', tempoMedio: 8, capacidade: 2, ativo: 1 };
+    });
+    return { grupos: g, estacoes: e };
+  }
+
+  var TURMA = 'Adham Adiel Cristovao Silva|Alexandre Eugenio Vela|Aline Maria Pereira Martins|Ana Catarina Tavora Maia Santos|Ana Catharina Correia Cavalcante|Arthur Oliveira Rocha|Beatriz Cristina Toledo de Brito|Beatriz Marques de Oliveira Moura|Beatriz Mendes Almeida do Nascimento|Brenda Emanuelly Silva Santos|Byanca Silva de Oliveira|Caio Jose da Silva|Carlos Francisco Santos Junior|Carolaine Larissa Lira da Silva|Clarice Lemos Afonso|Davi Gastaldello Coutinho Mendes|Debora de Oliveira Neves|Eduarda Rodrigues Santos|Erick Mendonca dos Santos|Fernanda Martins Maciel|Filipe de Queiroz Alcantara|Francisco Pinheiro Feitoza Neto|Gabriel William Nascimento de Souza Ferreira|Gabriella Barretto Albanez Bastos|Glauco Lucena dos Anjos|Guilherme Vasconcelos da Silveira|Gustavo Guimaraes Lima Filho|Henrique Camilo da Hora|Hugo Gabriel dos Santos Dantas|Jhonatan Silveira Martins|Joao Vicente Simoes Saraiva Camara|Jose Emidio Marciel Ferreira Marques|Juan Felipe Camelo Ferreira|Julia Francisca Chaves Rodrigues|Julia Pereira Ferreira da Silva|Kleber Jose de Paiva Filho|Larissa Accioly Rego Noronha Nobre|Larissa Bruna de Sales Pereira|Larissa Duarte Santiago|Larissa Helaine Alves de Arruda|Leticia Calado Oliveira|Leticia Maria Bezerra Andrade|Leticia Santos de Castro|Leticia Suarez de Queiroz|Luana Aparecida de Lavor Matos|Luanna Ferreira Cavalcante|Luca Zoby Tancredi|Lucas Cavalcanti Rocha|Maira Maia Evangelista|Malu Muniz Nunes Marques|Marcos Vinicius Carvalho de Almeida|Maria Fernanda Viana Zoby do Prado|Maria Leticia Moura de Araujo|Maria Luisa Vieira Beltrao|Maria Luiza Altiva do Nascimento|Mariana Montenegro Torres Amorim Costa|Mariana Oliveira Santos do Nascimento|Marina Pontes Cicco do Nascimento|Matheus Teodozio Matos de Araujo|Miriam Roberta Mendonca Martins|Moises Silva Andrade|Monallisa Oliveira de Albuquerque|Pedro Henrique Alves de Sousa|Pietra Lucena Gomes Albuquerque|Rafael Barros Arraes de Alencar Noroes|Rafael Sampaio Lemos|Rebeka Araujo Rodrigues|Renan de Melo Andrade|Sofia Leal Pereira|Sophia Bagetti Lima de Oliveira Souza|Thiago Caires Cambui Silva|Tiago Arteiro Negraes|Victor Manoel de Melo Silva|Vinicius Barbosa Morais de Amorim|Vitor Diniz Carvalho|Yves Passos Reboucas'.split('|');
+
+  return {
+    TURMA: TURMA, proxRodada: proxRodada, temposReais: temposReais,
+    TABELAS: TABELAS, NUMERICAS: NUMERICAS, CONFIG_PADRAO: CONFIG_PADRAO, PARAMS_PADRAO: PARAMS_PADRAO, SISTEMAS: SISTEMAS,
+    norm: norm, distribuir: distribuir, descreverPontuacao: descreverPontuacao, calcRanking: calcRanking,
+    filaAtiva: filaAtiva, paramsDe: paramsDe, unidades: unidades, porPlacar: porPlacar,
+    executar: executar, ehLeitura: function (a) { return !!LEITURA[a]; }, afetaRanking: function (a) { return !!RANKING[a]; },
+    sementes: sementes
+  };
+})();
