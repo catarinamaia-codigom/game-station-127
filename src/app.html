@@ -442,6 +442,12 @@ body.telao .tvb{opacity:.35}
 .pch b{font:400 13px var(--px);color:var(--g)}.pch span:not(.sv){color:var(--mu);font-size:13px;font-weight:700}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
+.mural{display:grid;gap:8px}
+.post{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:start;background:#000;border:2px solid #262626;border-left-width:6px;padding:10px}
+.post.desafio{border-left-color:var(--p)}.post.provocacao{border-left-color:var(--g)}.post.convite{border-left-color:#fff}
+.post .ph{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.post .ph time{color:var(--mu);font-size:12px}
+.post p{margin:4px 0 0;font-size:15px}.post .pm{font-style:italic;color:var(--g);font-weight:700}
+.mscroll{max-height:440px;overflow-y:auto;padding-right:4px;scrollbar-color:var(--p) #111}
 .acb.mus{font-size:16px;min-width:38px;border-color:#555;color:#888}.acb.mus.on{border-color:var(--g);color:var(--g)}
 </style>
 <script>/*@@CORE@@*/</script>
@@ -725,7 +731,8 @@ function frases() {
   rixas().forEach(([a, b, d]) => out.push({ i: 'espadas', t: pick(['RIXA! {a} × {b} separados por {d}', 'Duelo de titãs: {a} vs {b}', '{a} e {b} não se largam ({d} de diferença)'], a.nome + b.nome).replace('{a}', a.nome).replace('{b}', b.nome).replace('{d}', d + ' pt' + (d === 1 ? '' : 's')) }));
   const g0 = S.e.grupoTotais[0]; if (g0 && g0.total > 0 && grupo(g0.grupoId)) out.push({ i: grupo(g0.grupoId).icone, t: `${grupo(g0.grupoId).nome} lidera entre os grupos com ${g0.total} pts` });
   const ult = S.e.recentes[0]; if (ult) out.push({ i: 'estrela', t: `${ult.nome} +${ult.pontos} na ${estacao(ult.estacaoId) ? 'Estação ' + estacao(ult.estacaoId).numero : 'coordenação'}` });
-  (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000).slice(-5).forEach(d => { const a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId); if (a && b && e) out.unshift({ i: 'espadas', t: `DESAFIO! ${a.nome} desafiou ${b.nome} no ${e.nomeJogo}` }); });
+  (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000 && d.tipo === 'provocacao').slice(-4).forEach(d => { const a = pessoa(d.de); if (a) out.unshift({ i: 'coracaozinho', t: `${a.nome}: “${d.msg}”` }); });
+  (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000 && (d.tipo || 'desafio') === 'desafio').slice(-5).forEach(d => { const a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId); if (a && b && e) out.unshift({ i: 'espadas', t: `DESAFIO! ${a.nome} desafiou ${b.nome} no ${e.nomeJogo}` }); });
   if (!out.length) out.push({ i: 'joystick', t: 'Insira sua ficha: o placar começa no primeiro jogo!' });
   return out;
 }
@@ -930,9 +937,22 @@ V.perfil = () => {
   <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no pódio se você chegar ao TOP 3. Seja criativo(a) — e gentil.</p>
     <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitocôndria tem tanta energia!" value="${esc(S.fraseNova !== undefined ? S.fraseNova : p.frase)}" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">${(S.fraseNova !== undefined ? S.fraseNova : p.frase || '').length}</span>/70</div></div></section>
   <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>${S.primeira ? `<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>` : ''}</div>
+  <section style="margin-top:26px"><h2>MEU HISTÓRICO NO MURAL</h2>${muralHTML((S.e.desafios || []).filter(d => d.de === p.id).slice().reverse(), 'Você ainda não lançou desafios, provocações nem convites.')}</section>
   <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">${meusHTML()}</div></section>
   <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>${acessoHTML()}</div></section>`;
 };
+function muralHTML(lista, vazio) {
+  if (!lista.length) return `<div class="vazio">${vazio}</div>`;
+  const TIPO = { desafio: ['DESAFIO', 'pk'], provocacao: ['PROVOCAÇÃO', ''], convite: ['CONVITE', 'w'] };
+  return `<div class="mural">${lista.map(d => {
+    const a = pessoa(d.de) || { nome: '?' }, b = d.para && pessoa(d.para), e = d.estacaoId && estacao(d.estacaoId), t = TIPO[d.tipo || 'desafio'] || TIPO.provocacao;
+    const pode = (S.jog && d.de === S.jog) || ehCoord();
+    let corpo = '';
+    if ((d.tipo || 'desafio') === 'desafio') corpo = `desafiou <b>${esc(b ? b.nome : '?')}</b>${e ? ` no <b>${esc(e.nomeJogo)}</b>` : ''}!`;
+    else if (d.tipo === 'convite') corpo = `convidou ${b ? `<b>${esc(b.nome)}</b>` : 'a galera'} para jogar${e ? ` <b>${esc(e.nomeJogo)}</b>` : ''}${d.rodada ? ` · partida ${d.rodada}` : ''}.`;
+    return `<div class="post ${d.tipo || 'desafio'}">${av(a, 40)}<div class="pb"><div class="ph"><b>${esc(a.nome)}</b><span class="chip ${t[1]}">${t[0]}</span><time>${ha(d.ts)}</time></div>${corpo ? `<p>${corpo}</p>` : ''}${d.msg ? `<p class="pm">“${esc(d.msg)}”</p>` : ''}</div>${pode ? `<button class="btn sm gh pk" data-a="apagarPost" data-id="${esc(d.id)}" aria-label="Apagar">APAGAR</button>` : ''}</div>`;
+  }).join('')}</div>`;
+}
 V.alunos = () => {
   const q = N(S.abusca || ''), gf = S.agrupo || '';
   const rk = {}; S.e.ranking.forEach(r => rk[r.pessoaId] = r);
@@ -940,7 +960,11 @@ V.alunos = () => {
   const jogou = {}; Object.keys(S.e.jaJogaram || {}).forEach(eid => (S.e.jaJogaram[eid] || []).forEach(pid => (jogou[pid] = jogou[pid] || []).push(eid)));
   const lista = S.e.pessoas.filter(p => (!gf || p.grupoId === gf) && (!q || N(p.nome).includes(q)))
     .sort((a, b) => ((rk[b.id] || {}).total || 0) - ((rk[a.id] || {}).total || 0) || a.nome.localeCompare(b.nome));
-  return `<div class="hrow"><h2>ALUNOS</h2><span class="mut sm">${lista.length} pessoa(s)</span></div>
+  const mural = (S.e.desafios || []).slice().reverse().slice(0, 40);
+  return `<section class="cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL DO ARCADE</h2><span class="mut sm">desafios, provocações e convites</span></div>
+    ${S.jog ? `<div class="row" style="gap:8px;margin:6px 0 14px"><input id="provoc" maxlength="120" placeholder="Solte sua provocação (com bom humor!)" style="flex:1 1 220px"><button class="btn pk" data-a="provocar">ENVIAR</button><button class="btn sm" data-a="desafio">${ic('espadas', 14)} DESAFIAR</button></div>` : '<p class="mut sm">Entre com seu nome para participar do mural.</p>'}
+    <div class="mscroll">${muralHTML(mural, 'Ninguém provocou ninguém… ainda.')}</div></div></section>
+  <div class="hrow"><h2>ALUNOS</h2><span class="mut sm">${lista.length} pessoa(s)</span></div>
   <p class="mut sm">Frases de luta, pontos e jogos que cada um já pontuou. Convide alguém para jogar com você ou lance um desafio!</p>
   <div class="fg" style="margin-bottom:14px"><input data-in="abusca" placeholder="Buscar nome" value="${esc(S.abusca || '')}"><select data-ch="agrupo"><option value="">Todos os grupos</option>${S.e.grupos.map(g => `<option value="${esc(g.id)}" ${g.id === gf ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}</select></div>
   <div class="grid g3" id="alist">${lista.slice(0, 120).map(p => { const r = rk[p.id], g = grupo(p.grupoId), js = (jogou[p.id] || []).map(nomesJogo).filter(Boolean); return `<article class="al cx ${p.id === S.jog ? 'pk' : ''}"><div class="in">
@@ -1453,18 +1477,27 @@ function preencherRodadas(sel) {
   const e = estacao($('#cvEst').value), el = $('#cvRod'); if (!e || !el) return;
   el.innerHTML = rodadasAbertas(e).map(x => `<option value="${x.r}" ${x.vagas ? '' : 'disabled'} ${x.r === sel ? 'selected' : ''}>Partida ${x.r} · ~${hhmm(x.hora)} · ${x.vagas ? x.vagas + ' vaga(s)' : 'lotada'}</option>`).join('');
 }
+A.provocar = async () => {
+  const el = $('#provoc'), msg = el ? el.value.trim() : ''; if (msg.length < 2) return toast('Escreva sua provocação.', 'erro');
+  try { await fazer('postar', { de: S.jog, tipo: 'provocacao', msg, chave: chaveAparelho() }, 'Provocação enviada!'); el.value = ''; await atualizar(); render(); } catch (x) { }
+};
+A.apagarPost = async b => {
+  if (!(await confirmar('Apagar esta mensagem do mural?', 'APAGAR', true))) return;
+  try { await fazer('apagarPost', { id: b.dataset.id, pessoaId: S.jog, chave: chaveAparelho() }, 'Apagado.'); await atualizar(); render(); } catch (x) { }
+};
 A.enviarConvite = () => {
   const p = pessoa($('#alvoId').value), e = estacao($('#cvEst').value), r = +$('#cvRod').value, eu = pessoa(S.jog);
   const txt = `${p ? primeiro(p.nome) + ', ' : ''}bora jogar ${e.nomeJogo} (Estação ${e.numero} · ${e.disciplina}) comigo no Game Station 127? Partida ${r}, por volta de ${hhmm(horaRodada(e, r))}. Entra e se inscreve: ${LINK}  — ${primeiro(eu.nome)}`;
   const url = 'https://wa.me/?text=' + encodeURIComponent(txt);
   try { if (navigator.share) { navigator.share({ text: txt }).catch(() => window.open(url, '_blank')); } else window.open(url, '_blank'); } catch (x) { window.open(url, '_blank'); }
   fecharModal();
+  apiInsistente('postar', { de: S.jog, tipo: 'convite', para: p ? p.id : '', estacaoId: e.id, rodada: r, chave: chaveAparelho() }).then(() => atualizar(true)).catch(() => { });
 };
 function checarDesafios(ant) {
   const ds = S.e.desafios || [], vistos = LS.get('dsfVistos', null);
   LS.set('dsfVistos', ds.map(d => d.id).slice(-60));
   if (!vistos || !ant) return;
-  const novos = ds.filter(d => !vistos.includes(d.id));
+  const novos = ds.filter(d => !vistos.includes(d.id) && (d.tipo || 'desafio') === 'desafio');
   if (!novos.length) return;
   const d = novos[novos.length - 1], a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId);
   if (!a || !b || !e) return;

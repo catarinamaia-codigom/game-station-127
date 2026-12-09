@@ -367,7 +367,7 @@ var GSCore = (function () {
       partidasFeitas: contagem,
       ranking: ranking,
       jaJogaram: jaJogaram(pontos),
-      desafios: (repo.getConfig().desafios || []).filter(function (x) { return agora - num(x.ts) < 3 * 3600000; }).slice(-30),
+      desafios: (repo.getConfig().desafios || []).filter(function (x) { return agora - num(x.ts) < 12 * 3600000; }).slice(-60),
       grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
       recentes: recentes
     };
@@ -500,11 +500,41 @@ var GSCore = (function () {
     var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
     var meus = lista.filter(function (x) { return x.de === de.id && agora - num(x.ts) < 10 * 60000; });
     if (meus.length >= 3) erro('Calma! No máximo 3 desafios a cada 10 minutos.');
-    var dsf = { id: 'd' + repo.uid(), de: de.id, para: para.id, estacaoId: est.id, ts: agora, msg: String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
-    lista.push(dsf); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 6 * 3600000; }).slice(-60);
+    var dsf = { id: 'd' + repo.uid(), tipo: 'desafio', de: de.id, para: para.id, estacaoId: est.id, ts: agora, msg: String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
+    lista.push(dsf); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 24 * 3600000; }).slice(-200);
     if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
     repo.setConfig(c);
     return dsf;
+  };
+
+  // mural: provocações e convites (os desafios também entram aqui)
+  A.postar = function (repo, d) {
+    var ps = repo.all('Pessoas'), de = ps.filter(function (x) { return x.id === d.de; })[0];
+    if (!de) erro('Jogador não encontrado.');
+    var chave = String(d.chave || '');
+    if (de.chave && de.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
+    var tipo = d.tipo === 'convite' ? 'convite' : 'provocacao';
+    var msg = String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (tipo === 'provocacao' && msg.length < 2) erro('Escreva sua provocação.');
+    var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
+    if (lista.filter(function (x) { return x.de === de.id && agora - num(x.ts) < 10 * 60000; }).length >= 6) erro('Calma! Muitas mensagens em pouco tempo.');
+    var post = { id: 'm' + repo.uid(), tipo: tipo, de: de.id, para: ps.some(function (x) { return x.id === d.para; }) ? d.para : '', estacaoId: d.estacaoId || '', rodada: num(d.rodada) || '', ts: agora, msg: msg };
+    lista.push(post); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 24 * 3600000; }).slice(-200);
+    if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
+    repo.setConfig(c);
+    return post;
+  };
+  A.apagarPost = function (repo, d, s) {
+    var c = repo.getConfig(), lista = c.desafios || [], post = lista.filter(function (x) { return x.id === d.id; })[0];
+    if (!post) return true;
+    var t = sessaoDe(repo, s), coord = t && t.papel === 'coordenacao';
+    if (!coord) {
+      var autor = repo.all('Pessoas').filter(function (x) { return x.id === post.de; })[0];
+      if (!autor || d.pessoaId !== autor.id || !autor.chave || autor.chave !== String(d.chave || '')) erro('Só quem escreveu (ou a coordenação) pode apagar.');
+    }
+    c.desafios = lista.filter(function (x) { return x.id !== d.id; });
+    repo.setConfig(c);
+    return true;
   };
 
   A.alternarInscricoes = function (repo, d, s) {
