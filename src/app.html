@@ -428,6 +428,9 @@ body.telao .tvb{opacity:.35}
 .stx.enc{background:#2a0a16;color:var(--p);border:3px solid var(--p)}
 .stx.esp{background:#111;color:#fff;border:3px dashed #555}
 .est .stx{display:block}
+.sv{font:400 clamp(11px,1.3vw,15px)/1.2 var(--px);padding:6px 8px;text-align:center}
+.sv.ab{background:var(--g);color:#000;box-shadow:3px 3px 0 var(--p);animation:pulse 1.4s steps(2) infinite}
+.sv.cheio{background:#2a0a16;color:var(--p);border:2px solid var(--p)}
 .mbr{display:grid;gap:6px}
 .mbr div{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--s2);border:2px solid #222;padding:6px 10px}
 .mbr div.me{border-color:var(--p)}
@@ -803,7 +806,7 @@ function cardEst(e, minhas, lim, fs) {
     <div class="sth">${ic(e.icone, 46)}<div><div class="stn">ESTAÇÃO ${e.numero}</div><h3>${esc(e.disciplina)}</h3></div></div>
     <div class="jg">${esc(e.nomeJogo)}</div>
     <div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade} / PARTIDA</span>${chipTempo(e)}</div>
-    ${statusInsc(e, fs)}${((S.e.jaJogaram || {})[e.id] || []).includes(S.jog) && cfg().soPrimeiraVez ? '<p class="sm" style="color:var(--p);font-weight:700;margin:0 0 8px">Você já pontuou neste jogo: pode jogar de novo, mas sem pontos.</p>' : ''}
+    ${((S.e.jaJogaram || {})[e.id] || []).includes(S.jog) && cfg().soPrimeiraVez ? '<p class="sm" style="color:var(--p);font-weight:700;margin:0 0 8px">Você já pontuou neste jogo: pode jogar de novo, mas sem pontos.</p>' : ''}
     <div class="fl">${at ? `<span class="chip fill pk">EM JOGO · P${at.dados && at.dados.rodada || ''}</span> ` : ''}${total} inscrito(s)${pv ? ` · próxima vaga: <b>partida ${pv.r}</b> (~${hhmm(pv.hora)})` : ''}</div>
     ${btn}</div></article>`;
 }
@@ -849,6 +852,12 @@ V.ranking = () => {
   </div>
   <aside class="side cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">PRÓXIMAS RODADAS</h2><span class="mut sm" data-upd></span></div><div class="sscroll" id="sscroll">${painelRodadas()}</div></div></aside></div></div>`;
 };
+function selo(x) {
+  const fech = (x.e.params && x.e.params.fechada) || fase().depois;
+  if (x.ins.length >= x.e.capacidade) return '<span class="sv cheio">LOTADA</span>';
+  if (fech) return '<span class="sv cheio">ENCERRADO</span>';
+  return `<span class="sv ab">VAGAS ABERTAS · ${x.e.capacidade - x.ins.length}</span>`;
+}
 function painelRodadas() {
   const vivos = [], prox = [];
   S.e.estacoes.filter(e => e.ativo).forEach(e => {
@@ -856,12 +865,14 @@ function painelRodadas() {
     if (at) vivos.push({ e, at });
     const vistos = {};
     S.e.fila.filter(f => f.estacaoId === e.id && f.status === 'aguardando').forEach(f => { vistos[f.rodada] = 1; });
+    const pv = primeiraVaga(e), fech = (e.params && e.params.fechada) || fase().depois;
+    if (pv && !fech && !vistos[pv.r]) vistos[pv.r] = 1;
     Object.keys(vistos).map(Number).forEach(r => prox.push({ e, r, hora: r < e.proxRodada ? agora() : horaRodada(e, r), ins: inscritos(e, r) }));
   });
   prox.sort((a, b) => a.hora - b.hora || a.e.numero - b.e.numero);
   const nomes = ids => ids.map(id => { const p = pessoa(id) || {}; return `<span class="pn">${av(p, 20)}${esc(primeiro(p.nome))} ${esc((p.nome || '').split(' ').slice(-1)[0] !== primeiro(p.nome) ? (p.nome || '').split(' ').slice(-1)[0] : '')}</span>`; }).join('');
   const v = vivos.map(({ e, at }) => { const U = GSCore.unidades(at.dados || {}); return `<div class="rd live"><div class="rdh"><span class="chip fill pk">EM JOGO</span><span class="tmm" data-tm="${at.iniciadaEm}">00:00</span></div><b>${ic(e.icone, 22)} Est. ${e.numero} · ${esc(e.disciplina)}</b><small>Partida ${at.dados && at.dados.rodada || '?'}${at.status === 'finalizada' ? ' · computando' : ''}</small><div class="pns">${nomes(U.flatMap(u => u.membros))}</div></div>`; }).join('');
-  const p = prox.slice(0, 60).map(x => `<div class="rd"><div class="rdh"><span class="hr px">${x.r < x.e.proxRodada ? 'AGORA' : hhmm(x.hora)}</span><span class="chip ${x.ins.length >= x.e.capacidade ? 'pk' : ''}">${x.ins.length}/${x.e.capacidade}</span></div><b>${ic(x.e.icone, 22)} Est. ${x.e.numero} · ${esc(x.e.disciplina)}</b><small>Partida ${x.r}${x.ins.length < x.e.capacidade ? ` · ${x.e.capacidade - x.ins.length} vaga(s)` : ' · lotada'}</small><div class="pns">${nomes(x.ins.map(f => f.pessoaId))}</div></div>`).join('');
+  const p = prox.slice(0, 60).map(x => `<div class="rd"><div class="rdh"><span class="hr px">${x.r < x.e.proxRodada ? 'AGORA' : hhmm(x.hora)}</span>${selo(x)}<span class="chip ${x.ins.length >= x.e.capacidade ? 'pk' : ''}">${x.ins.length}/${x.e.capacidade}</span></div><b>${ic(x.e.icone, 22)} Est. ${x.e.numero} · ${esc(x.e.disciplina)}</b><small>Partida ${x.r}${x.ins.length < x.e.capacidade ? ` · ${x.e.capacidade - x.ins.length} vaga(s)` : ' · lotada'}</small><div class="pns">${nomes(x.ins.map(f => f.pessoaId)) || '<small class="mut">Ninguém inscrito ainda — garanta sua vaga pelo app!</small>'}</div></div>`).join('');
   return v + p || `<div class="vazio">Ninguém inscrito ainda. As inscrições aparecem aqui.</div>`;
 }
 function seta(r) {
