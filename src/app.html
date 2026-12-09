@@ -443,6 +443,8 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.xi{background:#000;border:1px solid var(--p);color:var(--p);font:700 14px/1 var(--tx);width:24px;height:24px;margin-left:4px;cursor:pointer;display:inline-grid;place-items:center;padding:0}
+.xi:hover{background:var(--p);color:#fff}
 .mlist{display:grid;gap:6px;margin-top:10px}
 .mrow{display:grid;grid-template-columns:auto 34px minmax(0,1fr) auto;gap:10px;align-items:center;background:#000;border:2px solid #262626;padding:8px 10px;cursor:pointer}
 div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
@@ -813,10 +815,16 @@ function cardMinhaFila(f) {
   const pv = previsao(e, f), ins = inscritos(e, f.rodada);
   return `<div class="cx ${pv.atrasado ? 'hot' : ''}"><div class="in"><div class="mf">${ic(e.icone, 44)}<div class="tx"><div class="big">PARTIDA ${f.rodada} · ${pv.atrasado ? 'CHAMADA!' : hhmm(pv.hora)}</div><b>Estação ${e.numero} · ${esc(e.disciplina)}</b> — ${esc(e.nomeJogo)}<br><span class="mut sm">${pv.atrasado ? 'Sua partida já foi chamada: procure o representante da estação agora.' : pv.min <= 1 ? 'Começa a qualquer momento.' : `Faltam ~${pv.min} min.`} Com você: ${ins.filter(x => x.pessoaId !== S.jog).map(x => esc(primeiro((pessoa(x.pessoaId) || {}).nome))).join(', ') || 'ninguém ainda'} · ${ins.length}/${e.capacidade}</span></div><button class="btn sm gh pk" data-a="sairFila" data-id="${esc(f.id)}">Sair</button></div></div></div>`;
 }
+// botão × numa inscrição: a própria pessoa sai; representante/coordenação tiram qualquer um
+function xInsc(f) {
+  if (f.pessoaId === S.jog) return `<button class="xi" data-a="sairFila" data-id="${esc(f.id)}" aria-label="Sair desta partida" title="Sair desta partida">×</button>`;
+  if (S.ses) return `<button class="xi" data-a="filaRem" data-id="${esc(f.id)}" aria-label="Tirar da partida" title="Tirar da partida">×</button>`;
+  return '';
+}
 function partidasCard(e) {
   const fech = (e.params && e.params.fechada) || fase().depois;
   const rs = rodadasAbertas(e).filter((x, i) => x.ins.length || i < 2).slice(0, 4);
-  return `<div class="pc">${rs.map(x => `<div class="pcr"><div class="pch"><b>P${x.r}</b><span>~${hhmm(x.hora)}</span>${x.vagas && !fech ? `<span class="sv ab" style="animation:none">${x.vagas} VAGA${x.vagas > 1 ? 'S' : ''}</span>` : `<span class="sv cheio">${fech ? 'ENCERRADO' : 'LOTADA'}</span>`}</div>${x.ins.length ? `<div class="pns">${x.ins.map(f => { const p = pessoa(f.pessoaId) || {}; return `<span class="pn">${av(p, 18)}${esc(primeiro(p.nome))}</span>`; }).join('')}</div>` : '<small class="mut">ninguém ainda</small>'}</div>`).join('')}</div>`;
+  return `<div class="pc">${rs.map(x => `<div class="pcr"><div class="pch"><b>P${x.r}</b><span>~${hhmm(x.hora)}</span>${x.vagas && !fech ? `<span class="sv ab" style="animation:none">${x.vagas} VAGA${x.vagas > 1 ? 'S' : ''}</span>` : `<span class="sv cheio">${fech ? 'ENCERRADO' : 'LOTADA'}</span>`}</div>${x.ins.length ? `<div class="pns">${x.ins.map(f => { const p = pessoa(f.pessoaId) || {}; return `<span class="pn">${av(p, 18)}${esc(primeiro(p.nome))}${xInsc(f)}</span>`; }).join('')}</div>` : '<small class="mut">ninguém ainda</small>'}</div>`).join('')}</div>`;
 }
 function statusInsc(e, fs) {
   const fech = (e.params && e.params.fechada) || fs.depois || !e.ativo;
@@ -1454,7 +1462,7 @@ A.entrarFila = b => {
 };
 function rodNomes(e, r) {
   const ins = inscritos(e, r);
-  return `<div class="prev"><b>Já inscritos na partida ${r}:</b> ${ins.length ? `<div class="pns" style="margin-top:6px">${ins.map(f => { const p = pessoa(f.pessoaId) || {}; return `<span class="pn">${av(p, 20)}${esc(p.nome)}</span>`; }).join('')}</div>` : '<span class="mut">ninguém ainda — chame seus amigos!</span>'}</div>`;
+  return `<div class="prev"><b>Já inscritos na partida ${r}:</b> ${ins.length ? `<div class="pns" style="margin-top:6px">${ins.map(f => { const p = pessoa(f.pessoaId) || {}; return `<span class="pn">${av(p, 20)}${esc(p.nome)}${xInsc(f)}</span>`; }).join('')}</div>` : '<span class="mut">ninguém ainda — chame seus amigos!</span>'}</div>`;
 }
 A.confFila = async b => {
   const e = estacao(b.dataset.id), r = +$('#selRod').value;
@@ -1462,7 +1470,7 @@ A.confFila = async b => {
 };
 A.sairFila = async b => {
   if (!(await confirmar('Sair desta partida? Sua vaga fica livre para outra pessoa.', 'SAIR', true))) return;
-  try { await fazer('sairFila', { filaId: b.dataset.id, pessoaId: S.jog }, 'Inscrição cancelada.'); await atualizar(); } catch (x) { }
+  try { await fazer('sairFila', { filaId: b.dataset.id, pessoaId: S.jog, chave: chaveAparelho() }, 'Inscrição cancelada.'); await atualizar(); } catch (x) { }
 };
 A.telao = async () => {
   S.telao = !S.telao;

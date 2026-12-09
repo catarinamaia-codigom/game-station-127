@@ -453,6 +453,8 @@ var GSCore = (function () {
     var f = repo.all('Fila').filter(function (x) { return x.id === d.filaId; })[0];
     if (!f) erro('Inscrição não encontrada.');
     if (f.pessoaId !== d.pessoaId) erro('Você só pode sair da sua própria fila.');
+    var dono = repo.all('Pessoas').filter(function (x) { return x.id === f.pessoaId; })[0];
+    if (dono && dono.chave && d.chave !== undefined && dono.chave !== String(d.chave || '')) erro('Só a própria pessoa (no celular dela) ou o representante podem tirar essa inscrição.');
     if (f.status !== 'aguardando') erro('Sua partida já começou.');
     repo.update('Fila', f.id, { status: 'saiu' });
     return true;
