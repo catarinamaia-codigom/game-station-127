@@ -232,7 +232,7 @@ label.ck{display:flex;gap:10px;align-items:center;font-weight:600}
 .gb .bar{grid-column:1/-1;height:16px;background:#151515;border:1px solid #2a2a2a;position:relative;overflow:hidden}
 .gb .bar i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--g) 0 10px,var(--gd) 10px 12px);transition:width .8s steps(8)}
 .gb:first-child .bar i{background:repeating-linear-gradient(90deg,var(--p) 0 10px,var(--pd) 10px 12px)}
-.gb b{font:400 14px var(--px);color:var(--g)}
+.gb>b{font:400 14px var(--px);color:var(--g)}
 .feed{display:grid;gap:4px;font-size:14px}
 .feed div{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid #1d1d1d}
 .feed b{color:var(--g);font-family:var(--px);font-weight:400;font-size:12px;min-width:44px}
@@ -418,9 +418,21 @@ body.rkfix .rr .nm small{margin-top:0}
 body.rkfix .rr .chip{font-size:10px;padding:3px 5px}
 body.rkfix .gb{grid-template-columns:minmax(0,1fr) minmax(0,42%) 44px;gap:10px}
 body.rkfix .gb .gn{order:1}body.rkfix .gb .bar{grid-column:auto;order:2}
-body.rkfix .gb b{order:3;text-align:right}
+body.rkfix .gb>b{order:3;text-align:right}
 body.telao #topo,body.telao #nav,body.telao #demo{display:none}
 body.telao .tvb{opacity:.35}
+</style>
+<style>
+.stx{display:inline-block;font:400 clamp(15px,4vw,19px)/1.2 var(--px);padding:10px 12px;margin:2px 0 10px;text-align:center;letter-spacing:.02em}
+.stx.ab{background:var(--g);color:#000;box-shadow:4px 4px 0 var(--p);animation:pulse 1.4s steps(2) infinite}
+.stx.enc{background:#2a0a16;color:var(--p);border:3px solid var(--p)}
+.stx.esp{background:#111;color:#fff;border:3px dashed #555}
+.est .stx{display:block}
+.mbr{display:grid;gap:6px}
+.mbr div{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--s2);border:2px solid #222;padding:6px 10px}
+.mbr div.me{border-color:var(--p)}
+.mbr b{font-family:var(--px);font-weight:400;color:var(--g)}
+.fitbox{min-height:0;overflow:hidden}
 </style>
 <script>/*@@CORE@@*/</script>
 <script>/*@@DEMO@@*/</script>
@@ -617,7 +629,13 @@ const SOM = {
   seq(ns, passo = .09) { this.liga(); if (!this.ctx) return; ns.forEach((f, i) => f && this.nota(f, i * passo, passo * 1.6)); },
   top10() { this.seq([523, 659, 784, 1047, 0, 784, 1047], .08); },
   vitoria() { this.seq([392, 523, 659, 784, 0, 659, 784, 1047, 1047, 1319], .11); this.nota(131, 0, 1.2, 'triangle', .1); },
-  aviso() { this.seq([880, 0, 880, 0, 1175], .1); },
+  aviso() { this.fliperama(); },
+  fliperama() {
+    this.liga(); if (!this.ctx) return;
+    this.nota(988, 0, .07); this.nota(1319, .08, .35);
+    [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => this.nota(f, .5 + i * .085, .12));
+    this.nota(131, .5, .7, 'triangle', .12); this.nota(196, 1.2, .5, 'triangle', .12);
+  },
   clique() { this.seq([660], .03); }
 };
 
@@ -765,18 +783,27 @@ function cardMinhaFila(f) {
   const pv = previsao(e, f), ins = inscritos(e, f.rodada);
   return `<div class="cx ${pv.atrasado ? 'hot' : ''}"><div class="in"><div class="mf">${ic(e.icone, 44)}<div class="tx"><div class="big">PARTIDA ${f.rodada} · ${pv.atrasado ? 'CHAMADA!' : hhmm(pv.hora)}</div><b>Estação ${e.numero} · ${esc(e.disciplina)}</b> — ${esc(e.nomeJogo)}<br><span class="mut sm">${pv.atrasado ? 'Sua partida já foi chamada: procure o representante da estação agora.' : pv.min <= 1 ? 'Começa a qualquer momento.' : `Faltam ~${pv.min} min.`} Com você: ${ins.filter(x => x.pessoaId !== S.jog).map(x => esc(primeiro((pessoa(x.pessoaId) || {}).nome))).join(', ') || 'ninguém ainda'} · ${ins.length}/${e.capacidade}</span></div><button class="btn sm gh pk" data-a="sairFila" data-id="${esc(f.id)}">Sair</button></div></div></div>`;
 }
+function statusInsc(e, fs) {
+  const fech = (e.params && e.params.fechada) || fs.depois || !e.ativo;
+  const antes = fs.antes && !cfg().filaAntesDoInicio;
+  const pv = primeiraVaga(e);
+  if (fech) return `<div class="stx enc">ENCERRADO</div>`;
+  if (antes) return `<div class="stx esp">ABRE NO INÍCIO</div>`;
+  return pv ? `<div class="stx ab">VAGAS ABERTAS</div>` : `<div class="stx enc">LOTADO</div>`;
+}
 function cardEst(e, minhas, lim, fs) {
   const at = S.e.partidasAtivas[e.id], minha = minhas.find(f => f.estacaoId === e.id), pv = primeiraVaga(e);
   const total = S.e.fila.filter(f => f.estacaoId === e.id && f.status === 'aguardando').length;
   let btn;
   if (minha) btn = `<button class="btn full gh" disabled>${minha.status === 'jogando' ? 'JOGANDO AGORA' : 'INSCRITO NA PARTIDA ' + minha.rodada}</button>`;
-  else if (fs.depois || (fs.antes && !cfg().filaAntesDoInicio)) btn = `<button class="btn full" disabled>INSCRIÇÕES FECHADAS</button>`;
+  else if (fs.depois || (fs.antes && !cfg().filaAntesDoInicio) || (e.params && e.params.fechada)) btn = `<button class="btn full" disabled>INSCRIÇÕES FECHADAS</button>`;
   else if (lim && minhas.length >= lim) btn = `<button class="btn full" disabled>LIMITE DE ${lim} PARTIDAS</button>`;
   else btn = `<button class="btn full" data-a="entrarFila" data-id="${esc(e.id)}">ESCOLHER PARTIDA</button>`;
   return `<article class="est cx"><div class="in">
     <div class="sth">${ic(e.icone, 46)}<div><div class="stn">ESTAÇÃO ${e.numero}</div><h3>${esc(e.disciplina)}</h3></div></div>
     <div class="jg">${esc(e.nomeJogo)}</div>
     <div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade} / PARTIDA</span>${chipTempo(e)}</div>
+    ${statusInsc(e, fs)}${((S.e.jaJogaram || {})[e.id] || []).includes(S.jog) && cfg().soPrimeiraVez ? '<p class="sm" style="color:var(--p);font-weight:700;margin:0 0 8px">Você já pontuou neste jogo: pode jogar de novo, mas sem pontos.</p>' : ''}
     <div class="fl">${at ? `<span class="chip fill pk">EM JOGO · P${at.dados && at.dados.rodada || ''}</span> ` : ''}${total} inscrito(s)${pv ? ` · próxima vaga: <b>partida ${pv.r}</b> (~${hhmm(pv.hora)})` : ''}</div>
     ${btn}</div></article>`;
 }
@@ -791,7 +818,7 @@ async function carregarMeus(sil) {
 }
 
 V.ranking = () => {
-  const R = S.e.ranking, top3 = R.slice(0, 3), resto = R.slice(3, 10), fr = frases(), rx = rixas();
+  const R = S.e.ranking, top3 = R.slice(0, 3), resto = R.slice(0, 10), fr = frases(), rx = rixas();
   const rixa = {}; rx.forEach(([a, b]) => { rixa[a.pessoaId] = b.nome; rixa[b.pessoaId] = a.nome; });
   const tkItems = fr.map(f => `<span>${ic(f.i, 20)}${esc(f.t)}</span>`).join('');
   const ordem = [top3[1], top3[0], top3[2]];
@@ -809,8 +836,8 @@ V.ranking = () => {
   <div class="rkg"><div class="rkl">
     <section class="spod"><h2>TOP 3</h2>${pod}</section>
     <div class="rkb">
-      <section><h2>TOP 10</h2>${resto.length ? `<ol class="lst">${resto.map(r => linhaRank(r, rixa)).join('')}</ol>` : `<p class="mut">As posições 4 a 10 aparecem aqui.</p>`}</section>
-      <section class="cx sgr"><div class="in"><h2>PONTOS POR GRUPO</h2><div class="gbx">${gt.map(g => { const G = grupo(g.grupoId); return `<div class="gb"><span class="gn">${ic(G.icone, 20)}${esc(G.nome.replace(/^Grupo /, ''))}</span><b>${g.total}</b><div class="bar"><i style="width:${(g.total / mx * 100).toFixed(1)}%"></i></div></div>`; }).join('')}</div></div></section>
+      <section><h2>TOP 10</h2>${resto.length ? `<ol class="lst">${resto.map(r => linhaRank(r, rixa)).join('')}</ol>` : `<p class="mut">O TOP 10 aparece aqui assim que os primeiros pontos forem computados.</p>`}</section>
+      <section class="cx sgr"><div class="in"><h2>PONTOS POR GRUPO</h2><div class="gbx">${gt.map((g, i) => { const G = grupo(g.grupoId); return `<div class="gb"><span class="gn"><b style="font-family:var(--px);font-weight:400;color:${i ? 'var(--mu)' : 'var(--p)'};min-width:2.2em">${i + 1}º</b>${ic(G.icone, 20)}${esc(G.nome.replace(/^Grupo /, ''))}</span><b>${g.total}</b><div class="bar"><i style="width:${(g.total / mx * 100).toFixed(1)}%"></i></div></div>`; }).join('')}</div></div></section>
     </div>
     <div class="nofix">
       <section><h2>ÚLTIMOS TICKETS</h2><div class="feed">${S.e.recentes.slice(0, 10).map(x => `<div><b>+${x.pontos}</b><span>${esc(x.nome)} <span class="mut">· ${estacao(x.estacaoId) ? 'Est. ' + estacao(x.estacaoId).numero : 'Ajuste'}</span></span><time>${hhmm(x.ts)}</time></div>`).join('') || '<p class="mut">Nada ainda.</p>'}</div></section>
@@ -851,6 +878,16 @@ function linhaRank(r, rixa) {
 }
 
 // ---------------------------------------------------------------- perfil
+function perfilGrupo(p) {
+  const g = grupo(p.grupoId), gs = S.e.grupos.filter(x => /^g\d+$/.test(x.id));
+  const tot = (S.e.grupoTotais.find(x => x.grupoId === p.grupoId) || {}).total || 0;
+  const pos = S.e.grupoTotais.filter(x => grupo(x.grupoId)).findIndex(x => x.grupoId === p.grupoId) + 1;
+  const rk = {}; S.e.ranking.forEach(r => rk[r.pessoaId] = r);
+  const membros = S.e.pessoas.filter(x => x.grupoId === p.grupoId && p.grupoId).sort((a, b) => ((rk[b.id] || {}).total || 0) - ((rk[a.id] || {}).total || 0) || a.nome.localeCompare(b.nome));
+  const sel = p.tipo === 'aluno' ? `<label class="f" style="margin-bottom:12px">Meu grupo<select data-ch="grupo">${p.grupoId ? '' : '<option value="">— escolha —</option>'}${gs.map(x => `<option value="${esc(x.id)}" ${x.id === p.grupoId ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>` : '';
+  return `<section class="cx"><div class="in"><div class="hrow"><h2>MEU GRUPO</h2>${g ? `<span class="mut sm">${tot} pts · ${pos ? pos + 'º lugar' : ''}</span>` : ''}</div>${sel}
+    ${g ? `<div class="mbr">${membros.map(m => { const r = rk[m.id]; return `<div class="${m.id === p.id ? 'me' : ''}">${av(m, 30)}<span><b style="font-family:var(--tx);font-weight:800;color:#fff">${esc(m.nome)}</b>${m.frase ? `<br><small class="mut">“${esc(m.frase)}”</small>` : ''}</span><b>${r ? r.total : 0}</b></div>`; }).join('')}</div>` : '<p class="mut">Escolha seu grupo acima.</p>'}</div></section>`;
+}
 V.perfil = () => {
   const p = pessoa(S.jog); if (!p) return '';
   const r = S.e.ranking.find(x => x.pessoaId === p.id), g = grupo(p.grupoId);
@@ -861,6 +898,7 @@ V.perfil = () => {
   <section><h2>ESCOLHA SUA FIGURINHA</h2>
     <div class="figs">${FIGS.map(k => `<button class="${!S.fotoNova && sel === 'f:' + k ? 'on' : ''}" data-a="fig" data-v="f:${k}" aria-label="${esc(k)}">${ic(k, 54)}</button>`).join('')}
     <label class="up ${S.fotoNova || (!S.figSel && String(p.avatar).startsWith('foto')) ? 'on' : ''}"><input type="file" accept="image/*" data-ch="foto" hidden>${S.fotoNova ? `<img src="${S.fotoNova}" alt="">` : '<span class="px">+</span>'}<small>SUA FOTO</small></label></div></section>
+  ${perfilGrupo(p)}
   <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no pódio se você chegar ao TOP 3. Seja criativo(a) — e gentil.</p>
     <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitocôndria tem tanta energia!" value="${esc(S.fraseNova !== undefined ? S.fraseNova : p.frase)}" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">${(S.fraseNova !== undefined ? S.fraseNova : p.frase || '').length}</span>/70</div></div></section>
   <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>${S.primeira ? `<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>` : ''}</div>
@@ -924,7 +962,7 @@ V.estacao = () => {
   const sel = fixo ? '' : `<div class="sel">${S.e.estacoes.map(x => `<button class="${x.id === e.id ? 'on' : ''}" data-a="selEst" data-id="${esc(x.id)}">${ic(x.icone, 28)}<span>EST. ${x.numero}</span>${S.e.partidasAtivas[x.id] ? '<i class="live"></i>' : ''}</button>`).join('')}</div>`;
   const at = S.e.partidasAtivas[e.id];
   return `${sel}<div class="eh">${ic(e.icone, 60)}<div><div class="lbl">ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</div><h1>${esc(e.nomeJogo)}</h1><div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade}/PARTIDA</span>${chipTempo(e)}<span class="chip mu">${esc(GSCore.SISTEMAS[e.sistema])}</span>${e.ativo ? '' : '<span class="chip fill pk">DESATIVADA</span>'}</div>${tReal(e) ? `<div class="mut sm" style="margin-top:6px">Média real (${tReal(e).n} partidas): <b style="color:#fff">${fmtMin(tReal(e).dur)} min</b> de jogo + <b style="color:#fff">${fmtMin(tReal(e).espera)} min</b> de troca. Os horários das inscrições usam essa média.</div>` : ''}</div></div>
-  <div class="row" style="margin:-4px 0 16px"><button class="btn sm pk" data-a="regrasEst" data-id="${esc(e.id)}">${ic('estrela', 16)} REGRAS DESTE JOGO</button></div>
+  <div class="row" style="margin:-4px 0 16px"><button class="btn sm pk" data-a="regrasEst" data-id="${esc(e.id)}">${ic('estrela', 16)} REGRAS DESTE JOGO</button>${e.params && e.params.fechada ? `<span class="stx enc" style="font-size:14px;padding:8px 12px;margin:0">INSCRIÇÕES ENCERRADAS</span><button class="btn sm" data-a="inscr" data-id="${esc(e.id)}" data-v="0">REABRIR INSCRIÇÕES</button>` : `<span class="stx ab" style="font-size:14px;padding:8px 12px;margin:0">VAGAS ABERTAS</span><button class="btn sm gh pk" data-a="inscr" data-id="${esc(e.id)}" data-v="1">ENCERRAR INSCRIÇÕES</button>`}</div>
   <div class="eg"><section class="cx"><div class="in">${at ? (at.status === 'finalizada' ? painelFinalizada(e, at) : painelAndamento(e, at)) : painelMontar(e)}</div></section>
   <section class="cx pk"><div class="in">${painelFila(e)}</div></section></div>
   <p class="pe">Sessão: <b>${esc(S.ses.rotulo)}</b> · <button class="lnk" data-a="sairSessao">Encerrar sessão neste aparelho</button></p>`;
@@ -952,10 +990,11 @@ function painelAndamento(e, at) {
   let resolve = '';
   if (fin.aberto) {
     let esc1 = '';
-    if (sis === 'vitoria') esc1 = `<p><b>Quem venceu?</b> Toque no(s) vencedor(es) ou marque empate.</p><div class="pick">${U.map(u => `<button class="${fin.vencedores.includes(u.idx) ? 'on' : ''}" data-a="venc" data-i="${u.idx}"><span>${esc(nomeUn(u))}</span>${fin.vencedores.includes(u.idx) ? '<span class="chip fill">VENCEU</span>' : ''}</button>`).join('')}<button class="${fin.empate ? 'on' : ''}" data-a="empate"><span>EMPATE GERAL</span>${fin.empate ? '<span class="chip fill">SIM</span>' : ''}</button></div>`;
+    if (sis === 'vitoria' && U.length === 1) esc1 = `<p><b>Como foi?</b> Jogo de uma equipe só / cooperativo.</p><div class="pick">${[['g', 'GANHOU', ''], ['e', 'EMPATOU', ''], ['p', 'PERDEU', 'pk']].map(([k, l, c]) => `<button class="${fin.solo === k ? 'on' : ''}" data-a="solo" data-v="${k}"><span style="font-family:var(--px);font-size:18px">${l}</span>${fin.solo === k ? `<span class="chip fill ${c}">OK</span>` : ''}</button>`).join('')}</div>`;
+    else if (sis === 'vitoria') esc1 = `<p><b>Quem venceu?</b> Toque no(s) vencedor(es), ou marque empate ou derrota geral.</p><div class="pick">${U.map(u => `<button class="${fin.vencedores.includes(u.idx) ? 'on' : ''}" data-a="venc" data-i="${u.idx}"><span>${esc(nomeUn(u))}</span>${fin.vencedores.includes(u.idx) ? '<span class="chip fill">VENCEU</span>' : ''}</button>`).join('')}<button class="${fin.empate ? 'on' : ''}" data-a="empate"><span>EMPATE GERAL</span>${fin.empate ? '<span class="chip fill">SIM</span>' : ''}</button><button class="${fin.perdeu ? 'on' : ''}" data-a="perdeu"><span>TODOS PERDERAM (cooperativo)</span>${fin.perdeu ? '<span class="chip fill pk">SIM</span>' : ''}</button></div>`;
     else if (sis === 'colocacao') esc1 = `<p><b>Toque na ordem de chegada</b> (1º, 2º, 3º…). Quem ficar sem posição recebe pontos de participação.</p><div class="pick">${U.map(u => { const k = fin.ordem.indexOf(u.idx); return `<button class="${k >= 0 ? 'on' : ''}" data-a="ordem" data-i="${u.idx}"><span>${esc(nomeUn(u))}</span>${k >= 0 ? `<span class="chip fill">${k + 1}º</span>` : ''}</button>`; }).join('')}</div><button class="lnk sm" data-a="limparOrdem" style="margin-top:8px">recomeçar ordem</button>`;
     else esc1 = `<p><b>Resultado pelo placar interno.</b> Confira os números antes de confirmar.</p>`;
-    const prev = GSCore.distribuir(e, at.dados, resultadoDe(e, at));
+    const prev = previaDist(e, at);
     resolve = `<div class="cx pk" style="margin-top:16px"><div class="in"><h2 style="color:var(--p)">RESULTADO</h2>${esc1}
       <h3 style="margin-top:14px">Prévia dos pontos</h3>${tabelaDist(prev)}
       <div class="row" style="margin-top:14px"><button class="btn" data-a="confirmarRes">CONFIRMAR RESULTADO</button><button class="btn gh" data-a="fecharFin">VOLTAR AO JOGO</button></div></div></div>`;
@@ -967,12 +1006,19 @@ function painelAndamento(e, at) {
 }
 function resultadoDe(e, at) {
   const fin = S.fin[at.id] || {}, pl = S.plac[at.id] || at.dados.placar || {};
-  if (e.sistema === 'vitoria') return { vencedores: fin.vencedores || [], empate: !!fin.empate };
+  if (e.sistema === 'vitoria') {
+    if (fin.solo) return { vencedores: fin.solo === 'g' ? [0] : [], empate: fin.solo === 'e', perdeu: fin.solo === 'p' };
+    return { vencedores: fin.vencedores || [], empate: !!fin.empate, perdeu: !!fin.perdeu };
+  }
   if (e.sistema === 'colocacao') return { ordem: fin.ordem || [] };
   return { placar: pl };
 }
+function previaDist(e, at) {
+  const d = GSCore.distribuir(e, at.dados, resultadoDe(e, at));
+  return cfg().soPrimeiraVez ? GSCore.soPrimeiraVez(d, (S.e.jaJogaram || {})[e.id] || []) : d;
+}
 function tabelaDist(d) {
-  return `<table class="tbl"><thead><tr><th>Jogador</th><th>Resultado</th><th style="text-align:right">Pontos</th></tr></thead><tbody>${d.map(x => `<tr><td data-l="Jogador">${esc((pessoa(x.pessoaId) || {}).nome)}${x.unidade ? ` <span class="mut sm">(${esc(x.unidade)})</span>` : ''}</td><td data-l="Resultado">${esc(x.rotulo)}</td><td class="n" data-l="Pontos">+${x.pontos}</td></tr>`).join('')}</tbody></table>`;
+  return `<table class="tbl"><thead><tr><th>Jogador</th><th>Resultado</th><th style="text-align:right">Pontos</th></tr></thead><tbody>${d.map(x => `<tr><td data-l="Jogador">${esc((pessoa(x.pessoaId) || {}).nome)}${x.unidade ? ` <span class="mut sm">(${esc(x.unidade)})</span>` : ''}</td><td data-l="Resultado">${esc(x.rotulo)}</td><td class="n" data-l="Pontos" style="${x.repetiu ? 'color:var(--mu)' : ''}">+${x.pontos}</td></tr>`).join('')}</tbody></table>`;
 }
 function painelFinalizada(e, at) {
   return `<h2>JOGO FINALIZADO</h2><p>Confira e <b>compute os pontos</b> para enviar ao placar geral.</p>${tabelaDist(at.dados.distribuicao || [])}
@@ -1061,6 +1107,7 @@ C.evento = () => {
     </div>
     <label class="ck"><input type="checkbox" name="autoCadastro" ${c.autoCadastro ? 'checked' : ''}> Permitir que Forasteiros e Professores se cadastrem sozinhos</label>
     <label class="ck"><input type="checkbox" name="filaAntesDoInicio" ${c.filaAntesDoInicio ? 'checked' : ''}> Abrir as filas antes do horário de início</label>
+    <label class="ck"><input type="checkbox" name="soPrimeiraVez" ${c.soPrimeiraVez ? 'checked' : ''}> Só a primeira partida de cada pessoa em cada jogo vale pontos</label>
     <label class="ck"><input type="checkbox" name="tempoAutomatico" ${c.tempoAutomatico ? 'checked' : ''}> Recalcular o horário das filas pela média real (tempo de jogo + espera entre partidas)</label>
     <label class="f" style="max-width:340px">Usar a média real a partir de quantas partidas<input type="number" name="mediaAposPartidas" min="1" max="10" value="${c.mediaAposPartidas}"></label>
     <button class="btn" type="submit">SALVAR EVENTO</button></form></div></section>
@@ -1074,7 +1121,7 @@ C.estacoes = () => {
 };
 function formEst(e) {
   const P = e.params || GSCore.paramsDe({});
-  return `<form data-f="est" data-id="${esc(e.id || '')}" data-sis="${e.sistema}" data-conv="${P.conversao}">
+  return `<form data-f="est" data-id="${esc(e.id || '')}" data-sis="${e.sistema}" data-conv="${P.conversao}" data-fechada="${P.fechada ? 1 : 0}">
     <div class="fg"><label class="f">Nº da estação<input type="number" name="numero" value="${e.numero}" min="1"></label><label class="f">Disciplina<input name="disciplina" value="${esc(e.disciplina)}" required></label><label class="f">Nome do jogo<input name="nomeJogo" value="${esc(e.nomeJogo)}"></label></div>
     <div class="fg"><label class="f">Grupo responsável<select name="grupoId"><option value="">—</option>${optG(e.grupoId, true)}</select></label><label class="f">Ícone<select name="icone">${optI(e.icone)}</select></label><label class="f">Tipo de jogo<select name="modo"><option value="individual" ${e.modo !== 'equipe' ? 'selected' : ''}>Individual</option><option value="equipe" ${e.modo === 'equipe' ? 'selected' : ''}>Em equipes</option></select></label></div>
     <div class="fg"><label class="f">Jogadores por partida (total)<input type="number" name="capacidade" min="1" value="${e.capacidade}"></label><label class="f">Tempo estimado por rodada (min)<input type="number" name="tempoMedio" min="1" value="${e.tempoMedio}">${e.tempoReal ? `<span style="color:var(--g);text-transform:none;font-family:var(--tx);font-weight:600">Média real (${e.tempoReal.n} partidas): ${fmtMin(e.tempoReal.dur)} min de jogo + ${fmtMin(e.tempoReal.espera)} min de troca = ${fmtMin(e.tempoReal.ciclo)} min</span>` : ''}</label><label class="ck" style="align-self:end"><input type="checkbox" name="ativo" ${e.ativo ? 'checked' : ''}> Estação ativa</label></div>
@@ -1100,7 +1147,7 @@ function lerEst(f) {
   return {
     id: f.dataset.id, numero: v('numero'), disciplina: v('disciplina'), nomeJogo: v('nomeJogo'), grupoId: v('grupoId'), icone: v('icone'), modo: v('modo'),
     capacidade: v('capacidade'), tempoMedio: v('tempoMedio'), ativo: f.elements.ativo.checked, sistema: v('sistema'), regras: v('regras'),
-    params: { vitoria: v('vitoria'), derrota: v('derrota'), empate: v('empate'), tabela: v('tabela'), demais: v('demais'), maiorVence: v('maiorVence') === 'true', conversao: v('conversao'), multiplicador: v('multiplicador'), teto: v('teto') }
+    params: { vitoria: v('vitoria'), derrota: v('derrota'), empate: v('empate'), tabela: v('tabela'), demais: v('demais'), maiorVence: v('maiorVence') === 'true', conversao: v('conversao'), multiplicador: v('multiplicador'), teto: v('teto'), fechada: f.dataset.fechada === '1' }
   };
 }
 function ajustarEst(f) {
@@ -1172,7 +1219,14 @@ function ajustarFixo() {
   if (fix) {
     const h = el => el && getComputedStyle(el).display !== 'none' && !el.hidden ? el.offsetHeight : 0;
     $('#app').style.setProperty('--alt', (innerHeight - h($('#topo')) - h($('#nav')) - h($('#demo'))) + 'px');
-  }
+    // encolhe o TOP 10 e os grupos para caberem inteiros na tela do telão
+    [['.rkb>section:first-child', '.lst'], ['.sgr', '.gbx'], ['.spod', '.pod']].forEach(([c, i]) => {
+      const box = $(c), el = box && box.querySelector(i); if (!el) return;
+      el.style.zoom = 1;
+      const disp = box.getBoundingClientRect().bottom - el.getBoundingClientRect().top - 10, alt = el.getBoundingClientRect().height;
+      if (alt > disp && disp > 40) el.style.zoom = Math.max(.45, disp / alt).toFixed(3);
+    });
+  } else $$('.lst,.gbx,.pod').forEach(el => el.style.zoom = '');
 }
 // rolagem automática das próximas rodadas (telão): desce devagar, pausa no fim e volta ao topo
 const ROLA = { pausa: 0, acc: 0 };
@@ -1225,6 +1279,11 @@ const A = {};
 A.home = () => ir(S.jog ? 'inicio' : 'login');
 A.ir = b => ir(b.dataset.v);
 A.fecharModal = fecharModal;
+A.inscr = async b => {
+  const fechar = b.dataset.v === '1';
+  if (fechar && !(await confirmar('Encerrar as inscrições desta estação? Quem já está inscrito continua na fila.', 'ENCERRAR', true))) return;
+  try { await fazer('alternarInscricoes', { estacaoId: b.dataset.id, fechar }, fechar ? 'Inscrições encerradas.' : 'Inscrições reabertas.'); await atualizar(); } catch (x) { }
+};
 A.regrasEst = b => {
   const e = estacao(b.dataset.id); if (!e) return;
   modal(`<div class="row" style="gap:12px;margin-bottom:10px">${ic(e.icone, 44)}<div><div class="lbl">ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</div><h2 style="margin:0;color:#fff">${esc(e.nomeJogo)}</h2></div></div>
@@ -1348,7 +1407,7 @@ A.iniciar = async () => {
   if (r.modo === 'equipe' && r.equipes.filter(t => t.membros.length).length < 2 && !(await confirmar('Só há uma equipe com jogadores. Iniciar mesmo assim?', 'INICIAR'))) return;
   try {
     await fazer('partidaIniciar', { estacaoId: e.id, modo: r.modo, jogadores: r.jogadores, equipes: r.equipes });
-    delete S.rasc[e.id]; SOM.seq([392, 523, 784], .1); await atualizar();
+    delete S.rasc[e.id]; SOM.fliperama(); await atualizar();
   } catch (x) { await atualizar(true); }
 };
 let plTimer = null;
@@ -1361,8 +1420,10 @@ A.pl = b => {
 };
 A.finalizar = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].aberto = true; render(); };
 A.fecharFin = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].aberto = false; render(); };
-A.venc = b => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id], i = +b.dataset.i; f.empate = false; f.vencedores = f.vencedores.includes(i) ? f.vencedores.filter(x => x !== i) : f.vencedores.concat(i); render(); };
-A.empate = () => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id]; f.empate = !f.empate; if (f.empate) f.vencedores = []; render(); };
+A.venc = b => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id], i = +b.dataset.i; f.empate = false; f.perdeu = false; f.vencedores = f.vencedores.includes(i) ? f.vencedores.filter(x => x !== i) : f.vencedores.concat(i); render(); };
+A.solo = b => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].solo = b.dataset.v; render(); };
+A.perdeu = () => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id]; f.perdeu = !f.perdeu; if (f.perdeu) { f.vencedores = []; f.empate = false; } render(); };
+A.empate = () => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id]; f.empate = !f.empate; if (f.empate) { f.vencedores = []; f.perdeu = false; } render(); };
 A.ordem = b => { const at = S.e.partidasAtivas[estAtual().id], f = S.fin[at.id], i = +b.dataset.i; f.ordem = f.ordem.includes(i) ? f.ordem.filter(x => x !== i) : f.ordem.concat(i); render(); };
 A.limparOrdem = () => { const at = S.e.partidasAtivas[estAtual().id]; S.fin[at.id].ordem = []; render(); };
 A.confirmarRes = async () => {
@@ -1459,6 +1520,7 @@ F.zerar = async f => {
 };
 
 // ================================================================ eventos
+document.addEventListener('pointerdown', () => SOM.liga(), { once: true });
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]'); if (!b || !A[b.dataset.a]) return;
   ev.preventDefault(); A[b.dataset.a](b, ev);
@@ -1478,6 +1540,11 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.id === 'selRod') { const e = estacao($('[data-a="confFila"]').dataset.id); $('#rodNomes').innerHTML = rodNomes(e, +el.value); }
+  if (el.dataset && el.dataset.ch === 'grupo' && el.value) {
+    const g = grupo(el.value);
+    if (!(await confirmar(`Mudar seu grupo para <b>${esc(g ? g.nome : '')}</b>? Seus próximos pontos vão somar para esse grupo.`, 'MUDAR'))) { render(); return; }
+    try { await fazer('salvarPerfil', { pessoaId: S.jog, chave: chaveAparelho(), grupoId: el.value }, 'Grupo atualizado!'); await atualizar(); render(); } catch (x) { render(); }
+  }
   if (el.dataset && el.dataset.ch === 'foto' && el.files && el.files[0]) {
     try { S.fotoNova = await lerFoto(el.files[0]); S.figSel = undefined; const y = scrollY; render(); scrollTo(0, y); } catch (e) { toast('Não consegui ler essa imagem. Tente outra (JPG ou PNG).', 'erro'); }
   }

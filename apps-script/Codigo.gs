@@ -32,6 +32,7 @@ var GSCore = (function () {
     filaAntesDoInicio: false,
     rixaDiferenca: 2,
     rodadasAbertas: 12,
+    soPrimeiraVez: true,
     tempoAutomatico: true,
     mediaAposPartidas: 2
   };
@@ -39,7 +40,7 @@ var GSCore = (function () {
   var PARAMS_PADRAO = {
     vitoria: 10, derrota: 2, empate: 5,
     tabela: [10, 6, 4], demais: 2,
-    maiorVence: true, conversao: 'colocacao',
+    maiorVence: true, conversao: 'colocacao', fechada: false,
     multiplicador: 1, teto: 20
   };
 
@@ -68,6 +69,7 @@ var GSCore = (function () {
     if (!Array.isArray(p.tabela)) p.tabela = String(p.tabela).split(/[,; ]+/).map(Number).filter(isFinite);
     ['vitoria', 'derrota', 'empate', 'demais', 'multiplicador', 'teto'].forEach(function (k) { p[k] = num(p[k]); });
     p.maiorVence = p.maiorVence !== false && p.maiorVence !== 'false';
+    p.fechada = p.fechada === true || p.fechada === 'true';
     return p;
   }
   function estacaoPub(e) {
@@ -125,6 +127,7 @@ var GSCore = (function () {
 
     if (sis === 'vitoria') {
       porVitoria((resultado.vencedores || []).map(Number), !!resultado.empate);
+      if (resultado.perdeu) U.forEach(function (u) { res[u.idx].rotulo = 'Derrota'; });
     } else if (sis === 'colocacao') {
       var ordem = (resultado.ordem || []).map(Number);
       var grupos = ordem.map(function (i) { return [i]; });
@@ -165,6 +168,26 @@ var GSCore = (function () {
     return out;
   }
 
+  // quem já recebeu pontos (não anulados) em cada estação
+  function jaJogaram(pontos, exceto) {
+    var m = {};
+    pontos.forEach(function (p) {
+      if (num(p.anulado) || !p.estacaoId || !p.partidaId || p.partidaId === exceto) return;
+      (m[p.estacaoId] = m[p.estacaoId] || {})[p.pessoaId] = 1;
+    });
+    Object.keys(m).forEach(function (k) { m[k] = Object.keys(m[k]); });
+    return m;
+  }
+  // só a primeira vez em cada jogo vale pontos
+  function soPrimeiraVez(dist, ja) {
+    return dist.map(function (x) {
+      if (ja.indexOf(x.pessoaId) < 0) return x;
+      var y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; });
+      y.pontos = 0; y.repetiu = true; y.rotulo = x.rotulo + ' · já pontuou neste jogo';
+      return y;
+    });
+  }
+
   function descreverPontuacao(est) {
     var P = paramsDe(est);
     var L = [];
@@ -173,6 +196,7 @@ var GSCore = (function () {
       L.push('Vitória: ' + P.vitoria + ' pts para ' + quem + '.');
       L.push('Derrota / participação: ' + P.derrota + ' pts.');
       L.push('Empate: ' + P.empate + ' pts para todos.');
+      L.push('Jogo de uma equipe só ou cooperativo: ganhou, empatou ou perdeu valem os pontos acima.');
     } else if (est.sistema === 'colocacao') {
       P.tabela.forEach(function (v, i) { L.push((i + 1) + 'º lugar: ' + v + ' pts.'); });
       L.push('Demais colocações: ' + P.demais + ' pts.');
@@ -341,6 +365,7 @@ var GSCore = (function () {
       partidasAtivas: ativas,
       partidasFeitas: contagem,
       ranking: ranking,
+      jaJogaram: jaJogaram(pontos),
       grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
       recentes: recentes
     };
@@ -364,6 +389,11 @@ var GSCore = (function () {
     if (chave.length < 12) erro('Aparelho não identificado. Recarregue a página.');
     if (p.chave && p.chave !== chave) erro('Este perfil já foi personalizado em outro aparelho. Peça à coordenação para liberar.');
     var patch = { chave: chave };
+    if (d.grupoId !== undefined && d.grupoId !== p.grupoId) {
+      if (p.tipo !== 'aluno') erro('Só alunos escolhem grupo.');
+      if (!/^g\d+$/.test(String(d.grupoId)) || !repo.all('Grupos').some(function (g) { return g.id === d.grupoId; })) erro('Grupo inválido.');
+      patch.grupoId = d.grupoId;
+    }
     if (d.frase !== undefined) patch.frase = String(d.frase || '').replace(/\s+/g, ' ').trim().slice(0, 70);
     if (d.foto) {
       var foto = String(d.foto);
@@ -375,7 +405,7 @@ var GSCore = (function () {
       patch.avatar = d.avatar;
     }
     repo.update('Pessoas', p.id, patch);
-    return { avatar: patch.avatar || p.avatar, frase: patch.frase !== undefined ? patch.frase : p.frase };
+    return { avatar: patch.avatar || p.avatar, frase: patch.frase !== undefined ? patch.frase : p.frase, grupoId: patch.grupoId || p.grupoId };
   };
 
   A.fotos = function (repo, d) {
@@ -395,6 +425,7 @@ var GSCore = (function () {
     if (!pessoa) erro('Jogador não encontrado.');
     var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
     if (!est || !num(est.ativo, 1)) erro('Estação indisponível.');
+    if (paramsDe(est).fechada && !d.porRepresentante) erro('As inscrições desta estação estão encerradas.');
     var minhas = repo.all('Fila').filter(function (f) { return f.pessoaId === pessoa.id && (f.status === 'aguardando' || f.status === 'jogando'); });
     if (minhas.some(function (f) { return f.estacaoId === est.id; })) erro('Você já está nessa fila.');
     var lim = num(cfg.maxFilasPorJogador, 2);
@@ -454,6 +485,14 @@ var GSCore = (function () {
   A.filaAdicionar = function (repo, d, s) {
     var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
     return A.entrarFila(repo, { pessoaId: d.pessoaId, estacaoId: d.estacaoId, rodada: d.rodada, porRepresentante: true, por: t.rotulo });
+  };
+  A.alternarInscricoes = function (repo, d, s) {
+    var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est) erro('Estação não encontrada.');
+    var P = paramsDe(est); P.fechada = !!d.fechar;
+    repo.update('Estacoes', est.id, { params: P });
+    return P.fechada;
   };
   A.filaRemover = function (repo, d, s) {
     var t = exigir(repo, s, 'representante');
@@ -530,10 +569,10 @@ var GSCore = (function () {
     var dados = p.dados; var res = d.resultado || {};
     if (res.placar) dados.placar = res.placar; else res.placar = dados.placar;
     var e2 = estacaoPub(est);
-    if (e2.sistema === 'vitoria' && !res.empate && !(res.vencedores || []).length) erro('Escolha quem venceu (ou marque empate).');
+    if (e2.sistema === 'vitoria' && !res.empate && !res.perdeu && !(res.vencedores || []).length) erro('Escolha o resultado: quem venceu, empate ou derrota.');
     if (e2.sistema === 'colocacao' && !(res.ordem || []).length) erro('Defina pelo menos o 1º lugar.');
     dados.resultado = res;
-    dados.distribuicao = distribuir(e2, dados, res);
+    dados.distribuicao = cfgDe(repo).soPrimeiraVez ? soPrimeiraVez(distribuir(e2, dados, res), jaJogaram(repo.all('Pontos'))[p.estacaoId] || [], p.id) : distribuir(e2, dados, res);
     repo.update('Partidas', p.id, { status: 'finalizada', finalizadaEm: repo.now(), dados: dados });
     return { id: p.id, distribuicao: dados.distribuicao };
   };
@@ -775,7 +814,7 @@ var GSCore = (function () {
   var TURMA = 'Adham Adiel Cristovao Silva|Alexandre Eugenio Vela|Aline Maria Pereira Martins|Ana Catarina Tavora Maia Santos|Ana Catharina Correia Cavalcante|Arthur Oliveira Rocha|Beatriz Cristina Toledo de Brito|Beatriz Marques de Oliveira Moura|Beatriz Mendes Almeida do Nascimento|Brenda Emanuelly Silva Santos|Byanca Silva de Oliveira|Caio Jose da Silva|Carlos Francisco Santos Junior|Carolaine Larissa Lira da Silva|Clarice Lemos Afonso|Davi Gastaldello Coutinho Mendes|Debora de Oliveira Neves|Eduarda Rodrigues Santos|Erick Mendonca dos Santos|Fernanda Martins Maciel|Filipe de Queiroz Alcantara|Francisco Pinheiro Feitoza Neto|Gabriel William Nascimento de Souza Ferreira|Gabriella Barretto Albanez Bastos|Glauco Lucena dos Anjos|Guilherme Vasconcelos da Silveira|Gustavo Guimaraes Lima Filho|Henrique Camilo da Hora|Hugo Gabriel dos Santos Dantas|Jhonatan Silveira Martins|Joao Vicente Simoes Saraiva Camara|Jose Emidio Marciel Ferreira Marques|Juan Felipe Camelo Ferreira|Julia Francisca Chaves Rodrigues|Julia Pereira Ferreira da Silva|Kleber Jose de Paiva Filho|Larissa Accioly Rego Noronha Nobre|Larissa Bruna de Sales Pereira|Larissa Duarte Santiago|Larissa Helaine Alves de Arruda|Leticia Calado Oliveira|Leticia Maria Bezerra Andrade|Leticia Santos de Castro|Leticia Suarez de Queiroz|Luana Aparecida de Lavor Matos|Luanna Ferreira Cavalcante|Luca Zoby Tancredi|Lucas Cavalcanti Rocha|Maira Maia Evangelista|Malu Muniz Nunes Marques|Marcos Vinicius Carvalho de Almeida|Maria Fernanda Viana Zoby do Prado|Maria Leticia Moura de Araujo|Maria Luisa Vieira Beltrao|Maria Luiza Altiva do Nascimento|Mariana Montenegro Torres Amorim Costa|Mariana Oliveira Santos do Nascimento|Marina Pontes Cicco do Nascimento|Matheus Teodozio Matos de Araujo|Miriam Roberta Mendonca Martins|Moises Silva Andrade|Monallisa Oliveira de Albuquerque|Pedro Henrique Alves de Sousa|Pietra Lucena Gomes Albuquerque|Rafael Barros Arraes de Alencar Noroes|Rafael Sampaio Lemos|Rebeka Araujo Rodrigues|Renan de Melo Andrade|Sofia Leal Pereira|Sophia Bagetti Lima de Oliveira Souza|Thiago Caires Cambui Silva|Tiago Arteiro Negraes|Victor Manoel de Melo Silva|Vinicius Barbosa Morais de Amorim|Vitor Diniz Carvalho|Yves Passos Reboucas'.split('|');
 
   return {
-    TURMA: TURMA, proxRodada: proxRodada, temposReais: temposReais,
+    TURMA: TURMA, proxRodada: proxRodada, soPrimeiraVez: soPrimeiraVez, temposReais: temposReais,
     TABELAS: TABELAS, NUMERICAS: NUMERICAS, CONFIG_PADRAO: CONFIG_PADRAO, PARAMS_PADRAO: PARAMS_PADRAO, SISTEMAS: SISTEMAS,
     norm: norm, distribuir: distribuir, descreverPontuacao: descreverPontuacao, calcRanking: calcRanking,
     filaAtiva: filaAtiva, paramsDe: paramsDe, unidades: unidades, porPlacar: porPlacar,
