@@ -74,7 +74,7 @@ p{margin:.3em 0 .8em}
 .logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
 </style>
 <div id="demo" hidden></div>
-<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
 
 <style>
 .cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
@@ -436,6 +436,13 @@ body.telao .tvb{opacity:.35}
 .mbr div.me{border-color:var(--p)}
 .mbr b{font-family:var(--px);font-weight:400;color:var(--g)}
 .fitbox{min-height:0;overflow:hidden}
+.pc{display:grid;gap:6px;margin:0 0 10px}
+.pcr{background:#000;border:1px solid #2a2a2a;padding:6px 8px;display:grid;gap:5px}
+.pch{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pch b{font:400 13px var(--px);color:var(--g)}.pch span:not(.sv){color:var(--mu);font-size:13px;font-weight:700}
+.pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
+.al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
+.acb.mus{font-size:16px;min-width:38px;border-color:#555;color:#888}.acb.mus.on{border-color:var(--g);color:var(--g)}
 </style>
 <script>var GSCore = function() {
   "use strict";
@@ -480,6 +487,7 @@ body.telao .tvb{opacity:.35}
     maiorVence: true,
     conversao: "colocacao",
     fechada: false,
+    equipesPadrao: 2,
     multiplicador: 1,
     teto: 20
   };
@@ -523,6 +531,7 @@ body.telao .tvb{opacity:.35}
     });
     p.maiorVence = p.maiorVence !== false && p.maiorVence !== "false";
     p.fechada = p.fechada === true || p.fechada === "true";
+    p.equipesPadrao = Math.max(1, Math.min(12, Math.round(num(p.equipesPadrao, 2)) || 2));
     return p;
   }
   function estacaoPub(e) {
@@ -911,6 +920,9 @@ body.telao .tvb{opacity:.35}
       partidasFeitas: contagem,
       ranking,
       jaJogaram: jaJogaram(pontos),
+      desafios: (repo.getConfig().desafios || []).filter(function(x) {
+        return agora - num(x.ts) < 3 * 36e5;
+      }).slice(-30),
       grupoTotais: Object.keys(grupoTot).map(function(k) {
         return grupoTot[k];
       }).sort(function(a, b) {
@@ -1048,6 +1060,34 @@ body.telao .tvb{opacity:.35}
     var t = exigir(repo, s, "representante");
     exigirEstacao(t, d.estacaoId);
     return A.entrarFila(repo, { pessoaId: d.pessoaId, estacaoId: d.estacaoId, rodada: d.rodada, porRepresentante: true, por: t.rotulo });
+  };
+  A.desafiar = function(repo, d) {
+    var ps = repo.all("Pessoas"), de = ps.filter(function(x) {
+      return x.id === d.de;
+    })[0], para = ps.filter(function(x) {
+      return x.id === d.para;
+    })[0];
+    if (!de || !para) erro("Jogador n\xE3o encontrado.");
+    if (de.id === para.id) erro("Escolha outra pessoa para desafiar.");
+    var chave = String(d.chave || "");
+    if (de.chave && de.chave !== chave) erro("Este jogador est\xE1 ligado a outro aparelho.");
+    var est = repo.all("Estacoes").filter(function(e) {
+      return e.id === d.estacaoId;
+    })[0];
+    if (!est) erro("Escolha o jogo do desafio.");
+    var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
+    var meus = lista.filter(function(x) {
+      return x.de === de.id && agora - num(x.ts) < 10 * 6e4;
+    });
+    if (meus.length >= 3) erro("Calma! No m\xE1ximo 3 desafios a cada 10 minutos.");
+    var dsf = { id: "d" + repo.uid(), de: de.id, para: para.id, estacaoId: est.id, ts: agora, msg: String(d.msg || "").replace(/\s+/g, " ").trim().slice(0, 60) };
+    lista.push(dsf);
+    c.desafios = lista.filter(function(x) {
+      return agora - num(x.ts) < 6 * 36e5;
+    }).slice(-60);
+    if (!de.chave && chave.length >= 12) repo.update("Pessoas", de.id, { chave });
+    repo.setConfig(c);
+    return dsf;
   };
   A.alternarInscricoes = function(repo, d, s) {
     var t = exigir(repo, s, "representante");
@@ -1231,6 +1271,8 @@ body.telao .tvb{opacity:.35}
     novo.atualizacaoSeg = Math.max(15, Math.min(120, novo.atualizacaoSeg));
     novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
     novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
+    var bruto = repo.getConfig();
+    if (bruto.desafios) novo.desafios = bruto.desafios;
     repo.setConfig(novo);
     return novo;
   };
@@ -1442,6 +1484,9 @@ body.telao .tvb{opacity:.35}
     repo.clear("Fila");
     repo.clear("Partidas");
     repo.clear("Pontos");
+    var cz = repo.getConfig();
+    delete cz.desafios;
+    repo.setConfig(cz);
     return true;
   };
   var LEITURA = { estado: 1, minhaSessao: 1, adminDados: 1, meusPontos: 1, fotos: 1 };
@@ -1952,6 +1997,10 @@ body.telao .tvb{opacity:.35}
     if (g0 && g0.total > 0 && grupo(g0.grupoId)) out.push({ i: grupo(g0.grupoId).icone, t: "".concat(grupo(g0.grupoId).nome, " lidera entre os grupos com ").concat(g0.total, " pts") });
     const ult = S.e.recentes[0];
     if (ult) out.push({ i: "estrela", t: "".concat(ult.nome, " +").concat(ult.pontos, " na ").concat(estacao(ult.estacaoId) ? "Esta\xE7\xE3o " + estacao(ult.estacaoId).numero : "coordena\xE7\xE3o") });
+    (S.e.desafios || []).filter((d) => agora() - d.ts < 45 * 6e4).slice(-5).forEach((d) => {
+      const a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId);
+      if (a && b && e) out.unshift({ i: "espadas", t: "DESAFIO! ".concat(a.nome, " desafiou ").concat(b.nome, " no ").concat(e.nomeJogo) });
+    });
     if (!out.length) out.push({ i: "joystick", t: "Insira sua ficha: o placar come\xE7a no primeiro jogo!" });
     return out;
   }, checarTop102 = function(ant) {
@@ -1996,6 +2045,13 @@ body.telao .tvb{opacity:.35}
     if (f.status === "jogando") return '<div class="cx hot"><div class="in"><div class="mf">'.concat(ic2(e.icone, 44, "bate"), '<div class="tx"><div class="big pulse">\xC9 SUA VEZ!</div><b>Esta\xE7\xE3o ').concat(e.numero, " \xB7 ").concat(esc(e.disciplina), "</b> \u2014 ").concat(esc(e.nomeJogo), " \xB7 partida ").concat(f.rodada, "</div></div></div></div>");
     const pv = previsao2(e, f), ins = inscritos2(e, f.rodada);
     return '<div class="cx '.concat(pv.atrasado ? "hot" : "", '"><div class="in"><div class="mf">').concat(ic2(e.icone, 44), '<div class="tx"><div class="big">PARTIDA ').concat(f.rodada, " \xB7 ").concat(pv.atrasado ? "CHAMADA!" : hhmm(pv.hora), "</div><b>Esta\xE7\xE3o ").concat(e.numero, " \xB7 ").concat(esc(e.disciplina), "</b> \u2014 ").concat(esc(e.nomeJogo), '<br><span class="mut sm">').concat(pv.atrasado ? "Sua partida j\xE1 foi chamada: procure o representante da esta\xE7\xE3o agora." : pv.min <= 1 ? "Come\xE7a a qualquer momento." : "Faltam ~".concat(pv.min, " min."), " Com voc\xEA: ").concat(ins.filter((x) => x.pessoaId !== S.jog).map((x) => esc(primeiro2((pessoa(x.pessoaId) || {}).nome))).join(", ") || "ningu\xE9m ainda", " \xB7 ").concat(ins.length, "/").concat(e.capacidade, '</span></div><button class="btn sm gh pk" data-a="sairFila" data-id="').concat(esc(f.id), '">Sair</button></div></div></div>');
+  }, partidasCard2 = function(e) {
+    const fech = e.params && e.params.fechada || fase2().depois;
+    const rs = rodadasAbertas2(e).filter((x, i) => x.ins.length || i < 2).slice(0, 4);
+    return '<div class="pc">'.concat(rs.map((x) => '<div class="pcr"><div class="pch"><b>P'.concat(x.r, "</b><span>~").concat(hhmm(x.hora), "</span>").concat(x.vagas && !fech ? '<span class="sv ab" style="animation:none">'.concat(x.vagas, " VAGA").concat(x.vagas > 1 ? "S" : "", "</span>") : '<span class="sv cheio">'.concat(fech ? "ENCERRADO" : "LOTADA", "</span>"), "</div>").concat(x.ins.length ? '<div class="pns">'.concat(x.ins.map((f) => {
+      const p = pessoa(f.pessoaId) || {};
+      return '<span class="pn">'.concat(av2(p, 18)).concat(esc(primeiro2(p.nome)), "</span>");
+    }).join(""), "</div>") : '<small class="mut">ningu\xE9m ainda</small>', "</div>")).join(""), "</div>");
   }, statusInsc2 = function(e, fs) {
     const fech = e.params && e.params.fechada || fs.depois || !e.ativo;
     const antes = fs.antes && !cfg().filaAntesDoInicio;
@@ -2011,7 +2067,7 @@ body.telao .tvb{opacity:.35}
     else if (fs.depois || fs.antes && !cfg().filaAntesDoInicio || e.params && e.params.fechada) btn = '<button class="btn full" disabled>INSCRI\xC7\xD5ES FECHADAS</button>';
     else if (lim && minhas.length >= lim) btn = '<button class="btn full" disabled>LIMITE DE '.concat(lim, " PARTIDAS</button>");
     else btn = '<button class="btn full" data-a="entrarFila" data-id="'.concat(esc(e.id), '">ESCOLHER PARTIDA</button>');
-    return '<article class="est cx"><div class="in">\n    <div class="sth">'.concat(ic2(e.icone, 46), '<div><div class="stn">ESTA\xC7\xC3O ').concat(e.numero, "</div><h3>").concat(esc(e.disciplina), '</h3></div></div>\n    <div class="jg">').concat(esc(e.nomeJogo), '</div>\n    <div class="meta"><span class="chip">').concat(e.modo === "equipe" ? "EQUIPE" : "INDIVIDUAL", '</span><span class="chip w">').concat(e.capacidade, " / PARTIDA</span>").concat(chipTempo2(e), "</div>\n    ").concat(((S.e.jaJogaram || {})[e.id] || []).includes(S.jog) && cfg().soPrimeiraVez ? '<p class="sm" style="color:var(--p);font-weight:700;margin:0 0 8px">Voc\xEA j\xE1 pontuou neste jogo: pode jogar de novo, mas sem pontos.</p>' : "", '\n    <div class="fl">').concat(at ? '<span class="chip fill pk">EM JOGO \xB7 P'.concat(at.dados && at.dados.rodada || "", "</span> ") : "").concat(total, " inscrito(s)").concat(pv ? " \xB7 pr\xF3xima vaga: <b>partida ".concat(pv.r, "</b> (~").concat(hhmm(pv.hora), ")") : "", "</div>\n    ").concat(btn, "</div></article>");
+    return '<article class="est cx"><div class="in">\n    <div class="sth">'.concat(ic2(e.icone, 46), '<div><div class="stn">ESTA\xC7\xC3O ').concat(e.numero, "</div><h3>").concat(esc(e.disciplina), '</h3></div></div>\n    <div class="jg">').concat(esc(e.nomeJogo), '</div>\n    <div class="meta"><span class="chip">').concat(e.modo === "equipe" ? "EQUIPE" : "INDIVIDUAL", '</span><span class="chip w">').concat(e.capacidade, " / PARTIDA</span>").concat(chipTempo2(e), "</div>\n    ").concat(((S.e.jaJogaram || {})[e.id] || []).includes(S.jog) && cfg().soPrimeiraVez ? '<p class="sm" style="color:var(--p);font-weight:700;margin:0 0 8px">Voc\xEA j\xE1 pontuou neste jogo: pode jogar de novo, mas sem pontos.</p>' : "", "\n    ").concat(partidasCard2(e), '\n    <div class="fl">').concat(at ? '<span class="chip fill pk">EM JOGO \xB7 P'.concat(at.dados && at.dados.rodada || "", "</span> ") : "").concat(total, " inscrito(s)").concat(pv ? " \xB7 pr\xF3xima vaga: <b>partida ".concat(pv.r, "</b> (~").concat(hhmm(pv.hora), ")") : "", "</div>\n    ").concat(btn, "</div></article>");
   }, meusHTML2 = function() {
     if (!S.meus) return '<p class="mut sm">Carregando\u2026</p>';
     if (!S.meus.length) return '<div class="vazio">Nenhum ticket ainda. Bora jogar!</div>';
@@ -2072,7 +2128,10 @@ body.telao .tvb{opacity:.35}
     return estacao(S.est) || S.e.estacoes[0];
   }, rasc2 = function(e) {
     let r = S.rasc[e.id];
-    if (!r || r.modo !== e.modo) r = S.rasc[e.id] = { modo: e.modo, jogadores: [], equipes: e.modo === "equipe" ? [{ nome: "Equipe A", membros: [] }, { nome: "Equipe B", membros: [] }] : [], alvo: 0 };
+    if (!r || r.modo !== e.modo) {
+      const n = e.params && e.params.equipesPadrao || 2;
+      r = S.rasc[e.id] = { modo: e.modo, jogadores: [], equipes: e.modo === "equipe" ? Array.from({ length: n }, (_, i) => ({ nome: "Equipe " + String.fromCharCode(65 + i), membros: [] })) : [], alvo: 0 };
+    }
     return r;
   }, nomeUn2 = function(u) {
     return u.nome || ((pessoa(u.membros[0]) || {}).nome || "?");
@@ -2183,7 +2242,7 @@ body.telao .tvb{opacity:.35}
     setTimeout(() => el.isConnected && el._fim(), 15e3);
   }, formEst2 = function(e) {
     const P = e.params || GSCore.paramsDe({});
-    return '<form data-f="est" data-id="'.concat(esc(e.id || ""), '" data-sis="').concat(e.sistema, '" data-conv="').concat(P.conversao, '" data-fechada="').concat(P.fechada ? 1 : 0, '">\n    <div class="fg"><label class="f">N\xBA da esta\xE7\xE3o<input type="number" name="numero" value="').concat(e.numero, '" min="1"></label><label class="f">Disciplina<input name="disciplina" value="').concat(esc(e.disciplina), '" required></label><label class="f">Nome do jogo<input name="nomeJogo" value="').concat(esc(e.nomeJogo), '"></label></div>\n    <div class="fg"><label class="f">Grupo respons\xE1vel<select name="grupoId"><option value="">\u2014</option>').concat(optG(e.grupoId, true), '</select></label><label class="f">\xCDcone<select name="icone">').concat(optI(e.icone), '</select></label><label class="f">Tipo de jogo<select name="modo"><option value="individual" ').concat(e.modo !== "equipe" ? "selected" : "", '>Individual</option><option value="equipe" ').concat(e.modo === "equipe" ? "selected" : "", '>Em equipes</option></select></label></div>\n    <div class="fg"><label class="f">Jogadores por partida (total)<input type="number" name="capacidade" min="1" value="').concat(e.capacidade, '"></label><label class="f">Tempo estimado por rodada (min)<input type="number" name="tempoMedio" min="1" value="').concat(e.tempoMedio, '">').concat(e.tempoReal ? '<span style="color:var(--g);text-transform:none;font-family:var(--tx);font-weight:600">M\xE9dia real ('.concat(e.tempoReal.n, " partidas): ").concat(fmtMin(e.tempoReal.dur), " min de jogo + ").concat(fmtMin(e.tempoReal.espera), " min de troca = ").concat(fmtMin(e.tempoReal.ciclo), " min</span>") : "", '</label><label class="ck" style="align-self:end"><input type="checkbox" name="ativo" ').concat(e.ativo ? "checked" : "", '> Esta\xE7\xE3o ativa</label></div>\n    <div class="fg"><label class="f">Sistema de pontos<select name="sistema">').concat(Object.keys(GSCore.SISTEMAS).map((k) => '<option value="'.concat(k, '" ').concat(k === e.sistema ? "selected" : "", ">").concat(GSCore.SISTEMAS[k], "</option>")).join(""), '</select></label>\n      <label class="f" data-show="internos">Quem vence no placar interno<select name="maiorVence"><option value="true" ').concat(P.maiorVence ? "selected" : "", '>Quem fizer MAIS</option><option value="false" ').concat(P.maiorVence ? "" : "selected", '>Quem fizer MENOS (ex.: tempo)</option></select></label>\n      <label class="f" data-show="internos">No fim, os pontos internos viram<select name="conversao"><option value="colocacao" ').concat(P.conversao === "colocacao" ? "selected" : "", '>Tabela de coloca\xE7\xE3o</option><option value="vitoria" ').concat(P.conversao === "vitoria" ? "selected" : "", '>Vit\xF3ria / derrota</option><option value="direto" ').concat(P.conversao === "direto" ? "selected" : "", '>Tickets diretos (1 interno = N tickets)</option></select></label></div>\n    <div class="fg">\n      <label class="f" data-show="vitoria internos:vitoria">Pontos por vit\xF3ria<input type="number" name="vitoria" value="').concat(P.vitoria, '"></label>\n      <label class="f" data-show="vitoria internos:vitoria">Derrota / participa\xE7\xE3o<input type="number" name="derrota" value="').concat(P.derrota, '"></label>\n      <label class="f" data-show="vitoria internos:vitoria">Empate<input type="number" name="empate" value="').concat(P.empate, '"></label>\n      <label class="f" data-show="colocacao internos:colocacao">Tabela (1\xBA, 2\xBA, 3\xBA\u2026)<input name="tabela" value="').concat(esc((P.tabela || []).join(", ")), '" placeholder="10, 6, 4"></label>\n      <label class="f" data-show="colocacao internos:colocacao">Demais coloca\xE7\xF5es<input type="number" name="demais" value="').concat(P.demais, '"></label>\n      <label class="f" data-show="internos:direto">Multiplicador<input type="number" step="0.5" name="multiplicador" value="').concat(P.multiplicador, '"></label>\n      <label class="f" data-show="internos:direto">Teto por partida (0 = sem teto)<input type="number" name="teto" value="').concat(P.teto, '"></label>\n    </div>\n    <div class="prev" data-prev></div>\n    <label class="f">Regras do jogo (aparecem para todos)<textarea name="regras" rows="5">').concat(esc(e.regras), '</textarea></label>\n    <div class="row"><button class="btn" type="submit">SALVAR ESTA\xC7\xC3O</button>').concat(e.id ? '<button class="btn sm gh pk" type="button" data-a="remEst" data-id="'.concat(esc(e.id), '">REMOVER</button>') : "", "</div>\n  </form>");
+    return '<form data-f="est" data-id="'.concat(esc(e.id || ""), '" data-sis="').concat(e.sistema, '" data-conv="').concat(P.conversao, '" data-fechada="').concat(P.fechada ? 1 : 0, '">\n    <div class="fg"><label class="f">N\xBA da esta\xE7\xE3o<input type="number" name="numero" value="').concat(e.numero, '" min="1"></label><label class="f">Disciplina<input name="disciplina" value="').concat(esc(e.disciplina), '" required></label><label class="f">Nome do jogo<input name="nomeJogo" value="').concat(esc(e.nomeJogo), '"></label></div>\n    <div class="fg"><label class="f">Grupo respons\xE1vel<select name="grupoId"><option value="">\u2014</option>').concat(optG(e.grupoId, true), '</select></label><label class="f">\xCDcone<select name="icone">').concat(optI(e.icone), '</select></label><label class="f">Tipo de jogo<select name="modo"><option value="individual" ').concat(e.modo !== "equipe" ? "selected" : "", '>Individual</option><option value="equipe" ').concat(e.modo === "equipe" ? "selected" : "", '>Em equipes</option></select></label></div>\n    <div class="fg"><label class="f">Jogadores por partida (total)<input type="number" name="capacidade" min="1" value="').concat(e.capacidade, '"></label><label class="f">Equipes por partida (padr\xE3o)<input type="number" name="equipesPadrao" min="1" max="12" value="').concat(P.equipesPadrao || 2, '"></label><label class="f">Tempo estimado por rodada (min)<input type="number" name="tempoMedio" min="1" value="').concat(e.tempoMedio, '">').concat(e.tempoReal ? '<span style="color:var(--g);text-transform:none;font-family:var(--tx);font-weight:600">M\xE9dia real ('.concat(e.tempoReal.n, " partidas): ").concat(fmtMin(e.tempoReal.dur), " min de jogo + ").concat(fmtMin(e.tempoReal.espera), " min de troca = ").concat(fmtMin(e.tempoReal.ciclo), " min</span>") : "", '</label><label class="ck" style="align-self:end"><input type="checkbox" name="ativo" ').concat(e.ativo ? "checked" : "", '> Esta\xE7\xE3o ativa</label></div>\n    <div class="fg"><label class="f">Sistema de pontos<select name="sistema">').concat(Object.keys(GSCore.SISTEMAS).map((k) => '<option value="'.concat(k, '" ').concat(k === e.sistema ? "selected" : "", ">").concat(GSCore.SISTEMAS[k], "</option>")).join(""), '</select></label>\n      <label class="f" data-show="internos">Quem vence no placar interno<select name="maiorVence"><option value="true" ').concat(P.maiorVence ? "selected" : "", '>Quem fizer MAIS</option><option value="false" ').concat(P.maiorVence ? "" : "selected", '>Quem fizer MENOS (ex.: tempo)</option></select></label>\n      <label class="f" data-show="internos">No fim, os pontos internos viram<select name="conversao"><option value="colocacao" ').concat(P.conversao === "colocacao" ? "selected" : "", '>Tabela de coloca\xE7\xE3o</option><option value="vitoria" ').concat(P.conversao === "vitoria" ? "selected" : "", '>Vit\xF3ria / derrota</option><option value="direto" ').concat(P.conversao === "direto" ? "selected" : "", '>Tickets diretos (1 interno = N tickets)</option></select></label></div>\n    <div class="fg">\n      <label class="f" data-show="vitoria internos:vitoria">Pontos por vit\xF3ria<input type="number" name="vitoria" value="').concat(P.vitoria, '"></label>\n      <label class="f" data-show="vitoria internos:vitoria">Derrota / participa\xE7\xE3o<input type="number" name="derrota" value="').concat(P.derrota, '"></label>\n      <label class="f" data-show="vitoria internos:vitoria">Empate<input type="number" name="empate" value="').concat(P.empate, '"></label>\n      <label class="f" data-show="colocacao internos:colocacao">Tabela (1\xBA, 2\xBA, 3\xBA\u2026)<input name="tabela" value="').concat(esc((P.tabela || []).join(", ")), '" placeholder="10, 6, 4"></label>\n      <label class="f" data-show="colocacao internos:colocacao">Demais coloca\xE7\xF5es<input type="number" name="demais" value="').concat(P.demais, '"></label>\n      <label class="f" data-show="internos:direto">Multiplicador<input type="number" step="0.5" name="multiplicador" value="').concat(P.multiplicador, '"></label>\n      <label class="f" data-show="internos:direto">Teto por partida (0 = sem teto)<input type="number" name="teto" value="').concat(P.teto, '"></label>\n    </div>\n    <div class="prev" data-prev></div>\n    <label class="f">Regras do jogo (aparecem para todos)<textarea name="regras" rows="5">').concat(esc(e.regras), '</textarea></label>\n    <div class="row"><button class="btn" type="submit">SALVAR ESTA\xC7\xC3O</button>').concat(e.id ? '<button class="btn sm gh pk" type="button" data-a="remEst" data-id="'.concat(esc(e.id), '">REMOVER</button>') : "", "</div>\n  </form>");
   }, lerEst2 = function(f) {
     const v = (n) => f.elements[n] ? f.elements[n].value : "";
     return {
@@ -2199,7 +2258,7 @@ body.telao .tvb{opacity:.35}
       ativo: f.elements.ativo.checked,
       sistema: v("sistema"),
       regras: v("regras"),
-      params: { vitoria: v("vitoria"), derrota: v("derrota"), empate: v("empate"), tabela: v("tabela"), demais: v("demais"), maiorVence: v("maiorVence") === "true", conversao: v("conversao"), multiplicador: v("multiplicador"), teto: v("teto"), fechada: f.dataset.fechada === "1" }
+      params: { vitoria: v("vitoria"), derrota: v("derrota"), empate: v("empate"), tabela: v("tabela"), demais: v("demais"), maiorVence: v("maiorVence") === "true", conversao: v("conversao"), multiplicador: v("multiplicador"), teto: v("teto"), fechada: f.dataset.fechada === "1", equipesPadrao: v("equipesPadrao") }
     };
   }, ajustarEst2 = function(f) {
     const d = lerEst2(f);
@@ -2258,7 +2317,7 @@ body.telao .tvb{opacity:.35}
   }, renderNav2 = function() {
     const it = [];
     it.push(S.jog ? ["inicio", "joystick", "JOGAR"] : ["login", "joystick", "ENTRAR"]);
-    it.push(["ranking", "trofeu", "RANKING"], ["regras", "estrela", "REGRAS"]);
+    it.push(["ranking", "trofeu", "RANKING"], ["alunos", "capelo", "ALUNOS"], ["regras", "estrela", "REGRAS"]);
     if (S.jog) it.push(["perfil", "et", "PERFIL"]);
     if (S.ses) it.push(["estacao", "ecg", "ESTA\xC7\xC3O"]);
     if (ehCoord2()) it.push(["config", "coroa", "CONFIG"]);
@@ -2313,6 +2372,38 @@ body.telao .tvb{opacity:.35}
       const p = pessoa(f.pessoaId) || {};
       return '<span class="pn">'.concat(av2(p, 20)).concat(esc(p.nome), "</span>");
     }).join(""), "</div>") : '<span class="mut">ningu\xE9m ainda \u2014 chame seus amigos!</span>', "</div>");
+  }, optEst2 = function(sel) {
+    return S.e.estacoes.filter((e) => e.ativo).map((e) => '<option value="'.concat(esc(e.id), '" ').concat(e.id === sel ? "selected" : "", ">Est. ").concat(e.numero, " \xB7 ").concat(esc(e.disciplina), " \u2014 ").concat(esc(e.nomeJogo), "</option>")).join("");
+  }, escolherPessoaHTML2 = function(id) {
+    const p = id && pessoa(id);
+    return p ? '<input type="hidden" id="alvoId" value="'.concat(esc(p.id), '"><div class="row" style="gap:10px">').concat(av2(p, 40), "<b>").concat(esc(p.nome), "</b></div>") : '<input type="hidden" id="alvoId" value=""><input id="alvoBusca" data-in="alvoBusca" placeholder="Digite o nome" autocomplete="off"><div class="sug" id="alvoSug"></div>';
+  }, preencherRodadas2 = function(sel) {
+    const e = estacao($("#cvEst").value), el = $("#cvRod");
+    if (!e || !el) return;
+    el.innerHTML = rodadasAbertas2(e).map((x) => '<option value="'.concat(x.r, '" ').concat(x.vagas ? "" : "disabled", " ").concat(x.r === sel ? "selected" : "", ">Partida ").concat(x.r, " \xB7 ~").concat(hhmm(x.hora), " \xB7 ").concat(x.vagas ? x.vagas + " vaga(s)" : "lotada", "</option>")).join("");
+  }, checarDesafios2 = function(ant) {
+    const ds = S.e.desafios || [], vistos = LS.get("dsfVistos", null);
+    LS.set("dsfVistos", ds.map((d2) => d2.id).slice(-60));
+    if (!vistos || !ant) return;
+    const novos = ds.filter((d2) => !vistos.includes(d2.id));
+    if (!novos.length) return;
+    const d = novos[novos.length - 1], a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId);
+    if (!a || !b || !e) return;
+    if (S.jog && d.para === S.jog) {
+      modal2('<div style="text-align:center;display:grid;gap:12px;justify-items:center">'.concat(ic2("espadas", 64, "bate"), '<p class="px" style="font-size:clamp(18px,5vw,26px);color:var(--p);margin:0">DESAFIO!</p>').concat(av2(a, 64), '<p style="font-size:17px;font-weight:700"><b style="color:var(--g)">').concat(esc(a.nome), "</b> te desafiou no <b>").concat(esc(e.nomeJogo), "</b> (Esta\xE7\xE3o ").concat(e.numero, ").").concat(d.msg ? '<br><i class="mut">\u201C'.concat(esc(d.msg), "\u201D</i>") : "", '</p><div class="row c"><button class="btn pk" data-a="aceitarDesafio" data-id="').concat(esc(e.id), '">ACEITAR E ESCOLHER PARTIDA</button><button class="btn gh" data-a="fecharModal">DEPOIS</button></div></div>'));
+      SOM.desafio();
+      try {
+        navigator.vibrate && navigator.vibrate([120, 60, 120]);
+      } catch (x) {
+      }
+    } else if (S.view === "ranking") {
+      const el = document.createElement("div");
+      el.className = "alerta";
+      el.innerHTML = '<span style="color:var(--p)">'.concat(ic2("espadas", 26), ' DESAFIO LAN\xC7ADO!</span><br><span style="color:var(--g)">').concat(esc(a.nome), '</span> \xD7 <span style="color:#fff">').concat(esc(b.nome), "</span><br><small>").concat(esc(e.nomeJogo)).concat(d.msg ? " \xB7 \u201C" + esc(d.msg) + "\u201D" : "", "</small>");
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 9e3);
+      if (S.som) SOM.desafio();
+    }
   }, sairSessao2 = function(silencioso) {
     S.ses = null;
     S.adm = null;
@@ -2320,7 +2411,7 @@ body.telao .tvb{opacity:.35}
     if (!silencioso) toast2("Sess\xE3o encerrada.");
     ir2(S.jog ? "inicio" : "login");
   };
-  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, rodNomes = rodNomes2, sairSessao = sairSessao2;
+  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, partidasCard = partidasCard2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, rodNomes = rodNomes2, optEst = optEst2, escolherPessoaHTML = escolherPessoaHTML2, preencherRodadas = preencherRodadas2, checarDesafios = checarDesafios2, sairSessao = sairSessao2;
   "use strict";
   const ICONS = { "celula": [".....pppppp", "...ppggggggpp", "..ppggggggggpp", ".ppgggggggggPPp", ".pggwgggggggggp", ".pggggggpppgggp", "ppgggggpppppggpp", "ppgggggppwppggpp", ".pggGGgpppppggp", ".pggggggpppgggp", ".ppggwgggggggpp", "..ppggggggggpp", "...ppggggggpp", ".....pppppp"], "tecido": ["ppggpppggpppggpp", "pggggpggggpggggp", "gggggggggggggggg", "gggpggggpggggpgg", "pggggpggggpggggp", "ppggpppggpppggpp", "ggpppggpppggpggp", "gggpggggpggggggg", "gggggggggggggggg", "gpggggpgggggggpg", "gggpggggpggggggg", "ggpppggpppggpggp", "pppppppppppppppp", "pppppppppppppppp"], "femur": ["..www", ".wwwww", ".wwgwww", ".wwwwwww", ".wwwwwwww", "..w.wwwww", ".....wwwww", "......wwwww", ".......wwwww", ".......wwwwwwww", "........wwwwwww", ".........wwwwww", "..........wwwpw", "...........wwww"], "coracao": [".........gggg", ".....gggg...g", "....g..gg...g", "...gpppgg...g", "...ppppggpppp", "..pppPPppppppp", "..ppPPPPpppppp", "..pppPPppppppp", "..pppppppppppp", "...ppwpppppppp", "...pppppppppp", "....pppppppp", ".....pppppp", "......pppp", ".......pp"], "molecula": ["..gggg.....gg", "..gwgg....gggg", "..gggg....gggg", "..gggg.....ggw", "......ppppw..w", "......pwpp...w", "......pppp...pp", "......pppp..pppp", "........w...pppp", ".......ww....pp", "......wwww", "......wwww", ".......ww"], "mitocondria": ["......ppppppp", "....pppgggggppp", "...ppggggggpgpp", "..ppgggpgggpgpp", ".ppggggpgpgpgpp", ".pgpgpgpgpgpgpp", ".pgpgpgpgpggpp", ".pgpgpgggpgpp", ".pppgpgggppp", "...ppppppp"], "atomo": ["....g......g", "...gggg..gggg", "...gggggggggw", "...gg..gg..gg", "...g..gggg..g", "..gggggggggggg", "gggggg.pp.gggggg", "gg..ggppppgg..gg", "gw..ggppppgg..gg", "gggggg.pp.gggggg", "..gggggggggggg", "...g..gggg..g", "...gg..gg..gg", "...gggggggggw", "...gggg..gggg", "....g......g"], "pulmoes": [".......gg", ".......gg", ".......gg", ".......gg", "...ppp.gg.ppp", "..pppppggppppp", ".ppppppggpppppp", ".pppppgppgppppp", ".ppppgppppgpppp", ".pppGppppppGppp", ".pppGppppppGppp", ".ppGppppppppGpp", ".ppGppppppppGpp", "..ppppp..ppppp", "...ppp....ppp"], "dna": [".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp", "..ggwwwwwwwwwpp", "....gg.....pp", ".......ggp", ".....ppwwwgg", "...pp.......gg", "..pp.........gg", "...ppwwwwwwwgg", ".....pp...gg", ".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp"], "cromossomo": ["..ppp......ggg", "..pppp....gggg", "..ppppp..ggggg", "...pppp..gggg", "...pppppggggg", "....ppppgggg", "....pppggggg", ".....pwwwwg", ".....pwwwwg", "....pppggggg", "....ppppgggg", "...pppppggggg", "...pppp..gggg", "..ppppp..ggggg", "..pppp....gggg", "..ppp......ggg"], "bacteria": [".....ppppppp...g", "...ppppggggpp.g", "..ppggggggggpg", ".ppgggggpgggp.g", ".pgggpggggwpp..g", ".pggggggggpp", ".ppggggpppp", ".pppppppp", "p"], "torax": [".......gg", ".....wwgwww", "...ww..gg..ww", "www....gg....ww", "......wgww", "..wwww.gg.wwww", ".ww....gg....ww", ".....wwgwww", "...www.gg.www", ".www...gg...www", "......wgww", "...www.gg.www", "..w....gg....w", ".......gg"], "ecg": [".pp.....g", ".pppp...g", "...p....g", "........g", ".......gg", ".....g.gg....g", "....gggggg..ggg", "ggggg.gg.gggg.gg", ".........gg", ".........gg", ".........g", ".........g", ".........g"], "alien": ["...p.........p", "....g.......g", "....g.......g", ".....ggggggg", "...gggggggggg", "..gggggggggggg", "..ggkggggggkgg", "..gkkwkggkwkkg", ".ggkkkkggkkkkgg", "..gggkggggkggg", "..gggggggggggg", "..gggggggggggg", "...ggggGGgggg", ".....gggggg"], "capelo": ["......wwww", "....wwwwwwww", "..wwwwwwppwwww", "..wwwwwwwppppw", "....wwwwwwwwpp", "....PPPPPPPP.p", "....wwwwwwww.p", "....wwwwwwww.p", "....wwwwwwww.p", "............ppp", "............ppp"], "joystick": [".......pp", "......pppp", ".....ppwppp", ".....pwwppp", ".....pppppp", ".....pppppp", ".......gg", ".......gg", ".......gg", "....gggggggg", ".gggggggggggggg", ".gkkkkkkkkkkkkg", ".gkggkkggkkggkg", ".gkggkkggkkggkg", ".gkkkkkkkkkkkkg", ".gggggggggggggg"], "coroa": ["..p....pp....p", "..gg...gg...gg", "..gg...gg...gg", "..gg.gggggg.gg", "..gggggggggggg", "..gg.g.gg.g.gg", "..gggggggggggg", "..gggggggggggg", "..ggppgwwgppgg", "..gggggggggggg", "..gggggggggggg", "..GGGGGGGGGGGG"], "foguete": [".......ww", "......wwww", "......wwww", ".....wwwwww", ".....wwppww", ".....wwppww", ".....wwwwww", ".....wwwwww", ".....wwwwww", "...pppwwwwppp", "...pppwwwwppp", "...pppwwwwppp", "...pppGGGGppp", "......gggg", "......pggp", ".......gg"], "espadas": [".w............w", "..w..........w", "...w........w", "....w......w", ".....w....w", "......w..w", ".......ww", ".......ww", "......g..w...g", ".....g....w.g", "....p......p", "...p......g.p", "..p......g...p"], "estrela": [".......gg", ".......gg", "......gggg", ".gggggggggggggg", "..gggggggggggg", "...gggggggggg", ".....gggggg", ".....gggggg", "....gggggggg", "....ggg..ggg", "....gg....gg"], "trofeu": ["....ggggggggg", ".gggggggggggggg", ".g..ggwwgggg..g", ".g..ggwwgggg..g", ".gggggwwggggggg", "....ggggggggg", "....gggggggg", ".....gggggg", ".......gg", ".......gg", ".......gg", "....GggggggG", "....GGGGGGGG", "....GGGGGGGG"], "coracaozinho": [".pp...pp", "pppp.pppp", "ppppppppp", "ppppppppp", ".ppppppp", "..ppppp", "...ppp", "....p"] };
   ICONS.seta = ["...g...", "..ggg..", ".ggggg.", "ggggggg", "..ggg..", "..ggg.."];
@@ -2457,6 +2548,7 @@ body.telao .tvb{opacity:.35}
       }
       checarAvisos2();
       checarTop102(ant);
+      checarDesafios2(ant);
       renderSeguro2();
       carregarFotos();
     } catch (e) {
@@ -2506,6 +2598,9 @@ body.telao .tvb{opacity:.35}
     aviso() {
       this.fliperama();
     },
+    desafio() {
+      this.seq([1568, 0, 1568, 1175, 1568], 0.07);
+    },
     fliperama() {
       this.liga();
       if (!this.ctx) return;
@@ -2531,7 +2626,7 @@ body.telao .tvb{opacity:.35}
     if (!p) return '<div class="vazio">Jogador n\xE3o encontrado. <button class="lnk" data-a="trocarJog">Entrar de novo</button></div>';
     const r = S.e.ranking.find((x) => x.pessoaId === p.id), g = grupo(p.grupoId);
     const minhas = S.e.fila.filter((f) => f.pessoaId === p.id), lim = +cfg().maxFilasPorJogador || 0, fs = fase2();
-    return '<section class="cx"><div class="in">\n    <div class="pl"><button class="avb" data-a="ir" data-v="perfil" aria-label="Meu perfil">'.concat(av2(p, 64), '</button><div><div class="lbl">PLAYER 1</div><h2 class="nm">').concat(esc(p.nome), '</h2><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), "</div>").concat(p.frase ? '<div class="fr">\u201C'.concat(esc(p.frase), "\u201D</div>") : "", '</div><button class="btn sm gh" data-a="ir" data-v="perfil">Perfil</button></div>\n    <div class="stats"><div><b class="px">').concat(r ? r.total : 0, '</b><span>PONTOS</span></div><div><b class="px">').concat(r ? "#" + r.rank : "--", '</b><span>POSI\xC7\xC3O</span></div><div><b class="px">').concat(r ? r.partidas : 0, "</b><span>PARTIDAS</span></div></div>\n  </div></section>\n  ").concat(fs.antes || fs.depois ? "<section>".concat(cdHTML2(), "</section>") : "", "\n  ").concat(minhas.length ? '<section><h2>MINHAS PARTIDAS</h2><div class="grid">'.concat(minhas.sort((a, b) => horaRodada2(estacao(a.estacaoId), a.rodada) - horaRodada2(estacao(b.estacaoId), b.rodada)).map(cardMinhaFila2).join(""), "</div></section>") : "", '\n  <section><div class="hrow"><h2>ESTA\xC7\xD5ES</h2><span class="mut sm">Voc\xEA est\xE1 em ').concat(minhas.length).concat(lim ? "/" + lim : "", " partida(s)</span></div>\n    ").concat(fs.depois ? '<p class="aviso">O arcade terminou. Confira o ranking final!</p>' : fs.antes && !cfg().filaAntesDoInicio ? '<p class="aviso">As inscri\xE7\xF5es abrem quando o arcade come\xE7ar. Enquanto isso, leia as regras e monte seu perfil.</p>' : '<p class="mut sm">Escolha a esta\xE7\xE3o e o n\xFAmero da partida que quer jogar \u2014 d\xE1 para combinar com os amigos e entrar na mesma. Quando estiver chegando a sua vez, um aviso aparece nesta tela (deixe-a aberta).</p>', '\n    <div class="grid g3">').concat(S.e.estacoes.filter((e) => e.ativo).map((e) => cardEst2(e, minhas, lim, fs)).join(""), "</div></section>");
+    return '<section class="cx"><div class="in">\n    <div class="pl"><button class="avb" data-a="ir" data-v="perfil" aria-label="Meu perfil">'.concat(av2(p, 64), '</button><div><div class="lbl">PLAYER 1</div><h2 class="nm">').concat(esc(p.nome), '</h2><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), "</div>").concat(p.frase ? '<div class="fr">\u201C'.concat(esc(p.frase), "\u201D</div>") : "", '</div><button class="btn sm gh" data-a="ir" data-v="perfil">Perfil</button></div>\n    <div class="stats"><div><b class="px">').concat(r ? r.total : 0, '</b><span>PONTOS</span></div><div><b class="px">').concat(r ? "#" + r.rank : "--", '</b><span>POSI\xC7\xC3O</span></div><div><b class="px">').concat(r ? r.partidas : 0, "</b><span>PARTIDAS</span></div></div>\n  </div></section>\n  ").concat(fs.antes || fs.depois ? "<section>".concat(cdHTML2(), "</section>") : "", "\n  ").concat(minhas.length ? '<section><h2>MINHAS PARTIDAS</h2><div class="grid">'.concat(minhas.sort((a, b) => horaRodada2(estacao(a.estacaoId), a.rodada) - horaRodada2(estacao(b.estacaoId), b.rodada)).map(cardMinhaFila2).join(""), "</div></section>") : "", '\n  <section class="row" style="gap:10px"><button class="btn pk" data-a="desafio">').concat(ic2("espadas", 20), ' DESAFIAR ALGU\xC9M</button><button class="btn gh" data-a="convidar">CONVIDAR PARA JOGAR</button></section>\n  <section><div class="hrow"><h2>ESTA\xC7\xD5ES</h2><span class="mut sm">Voc\xEA est\xE1 em ').concat(minhas.length).concat(lim ? "/" + lim : "", " partida(s)</span></div>\n    ").concat(fs.depois ? '<p class="aviso">O arcade terminou. Confira o ranking final!</p>' : fs.antes && !cfg().filaAntesDoInicio ? '<p class="aviso">As inscri\xE7\xF5es abrem quando o arcade come\xE7ar. Enquanto isso, leia as regras e monte seu perfil.</p>' : '<p class="mut sm">Escolha a esta\xE7\xE3o e o n\xFAmero da partida que quer jogar \u2014 d\xE1 para combinar com os amigos e entrar na mesma. Quando estiver chegando a sua vez, um aviso aparece nesta tela (deixe-a aberta).</p>', '\n    <div class="grid g3">').concat(S.e.estacoes.filter((e) => e.ativo).map((e) => cardEst2(e, minhas, lim, fs)).join(""), "</div></section>");
   };
   async function carregarMeus(sil) {
     if (!S.jog) return;
@@ -2560,7 +2655,7 @@ body.telao .tvb{opacity:.35}
     const gt = S.e.grupoTotais.filter((g) => grupo(g.grupoId)), mx = Math.max(1, ...gt.map((g) => g.total));
     const filtro = N(S.rk);
     const todos = R.filter((r) => !filtro || N(r.nome).includes(filtro)).slice(0, 200);
-    return '<div class="rkv">\n  <div class="rkh"><h1>RANKING</h1>'.concat(cdHTML2(true), '<div class="row"><button class="btn sm ').concat(S.som ? "" : "gh", '" data-a="som">').concat(S.som ? "SOM LIGADO" : "LIGAR SOM", '</button><button class="btn sm gh tvb" data-a="telao">').concat(S.telao ? "SAIR DO TEL\xC3O" : "MODO TEL\xC3O", '</button></div></div>\n  <div class="tk" style="--d:').concat(Math.max(30, fr.length * 7), 's"><div class="tkt">').concat(tkItems).concat(tkItems, '</div></div>\n  <div class="rkg"><div class="rkl">\n    <section class="spod"><h2>TOP 3</h2>').concat(pod, '</section>\n    <div class="rkb">\n      <section><h2>TOP 10</h2>').concat(resto.length ? '<ol class="lst">'.concat(resto.map((r) => linhaRank2(r, rixa)).join(""), "</ol>") : '<p class="mut">O TOP 10 aparece aqui assim que os primeiros pontos forem computados.</p>', '</section>\n      <section class="cx sgr"><div class="in"><h2>PONTOS POR GRUPO</h2><div class="gbx">').concat(gt.map((g, i) => {
+    return '<div class="rkv">\n  <div class="rkh"><h1>RANKING</h1>'.concat(cdHTML2(true), '<div class="row"><button class="btn sm ').concat(S.som ? "" : "gh", '" data-a="som">').concat(S.som ? "ALERTAS: ON" : "ALERTAS: OFF", '</button><button class="btn sm ').concat(MUS.on ? "" : "gh", '" data-a="musica">').concat(MUS.on ? "M\xDASICA: ON" : "M\xDASICA: OFF", '</button><button class="btn sm gh tvb" data-a="telao">').concat(S.telao ? "SAIR DO TEL\xC3O" : "MODO TEL\xC3O", '</button></div></div>\n  <div class="tk" style="--d:').concat(Math.max(30, fr.length * 7), 's"><div class="tkt">').concat(tkItems).concat(tkItems, '</div></div>\n  <div class="rkg"><div class="rkl">\n    <section class="spod"><h2>TOP 3</h2>').concat(pod, '</section>\n    <div class="rkb">\n      <section><h2>TOP 10</h2>').concat(resto.length ? '<ol class="lst">'.concat(resto.map((r) => linhaRank2(r, rixa)).join(""), "</ol>") : '<p class="mut">O TOP 10 aparece aqui assim que os primeiros pontos forem computados.</p>', '</section>\n      <section class="cx sgr"><div class="in"><h2>PONTOS POR GRUPO</h2><div class="gbx">').concat(gt.map((g, i) => {
       const G = grupo(g.grupoId);
       return '<div class="gb"><span class="gn"><b style="font-family:var(--px);font-weight:400;color:'.concat(i ? "var(--mu)" : "var(--p)", ';min-width:2.2em">').concat(i + 1, "\xBA</b>").concat(ic2(G.icone, 20)).concat(esc(G.nome.replace(/^Grupo /, "")), "</span><b>").concat(g.total, '</b><div class="bar"><i style="width:').concat((g.total / mx * 100).toFixed(1), '%"></i></div></div>');
     }).join(""), '</div></div></section>\n    </div>\n    <div class="nofix">\n      <section><h2>\xDALTIMOS TICKETS</h2><div class="feed">').concat(S.e.recentes.slice(0, 10).map((x) => "<div><b>+".concat(x.pontos, "</b><span>").concat(esc(x.nome), ' <span class="mut">\xB7 ').concat(estacao(x.estacaoId) ? "Est. " + estacao(x.estacaoId).numero : "Ajuste", "</span></span><time>").concat(hhmm(x.ts), "</time></div>")).join("") || '<p class="mut">Nada ainda.</p>', '</div></section>\n      <details class="dd" data-k="rkall" ').concat(S.abertos.has("rkall") ? "open" : "", "><summary>RANKING COMPLETO (").concat(R.length, ')</summary>\n        <input data-in="rk" placeholder="Buscar nome" value="').concat(esc(S.rk), '" style="margin-bottom:10px">\n        <ol class="lst" id="rkall">').concat(todos.map((r) => linhaRank2(r, rixa)).join(""), '</ol></details>\n      <p class="mut sm" style="text-align:center;margin-top:16px">Atualiza sozinho a cada ').concat(cfg().rankingSeg, "s \xB7 setas comparam com ").concat(cfg().janelaMovimentoMin, ' min atr\xE1s</p>\n    </div>\n  </div>\n  <aside class="side cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">PR\xD3XIMAS RODADAS</h2><span class="mut sm" data-upd></span></div><div class="sscroll" id="sscroll">').concat(painelRodadas2(), "</div></div></aside></div></div>");
@@ -2572,6 +2667,22 @@ body.telao .tvb{opacity:.35}
     const sel = S.figSel !== void 0 ? S.figSel : p.avatar || "";
     const prevP = Object.assign({}, p, { avatar: S.fotoNova ? "nova" : sel });
     return "".concat(S.primeira ? '<section class="aviso" style="text-align:center"><span class="px" style="color:var(--g)">BEM-VINDO(A) AO ARCADE!</span><br>Antes de jogar, escolha sua figurinha de jogador ou envie uma foto. Se pular, o arcade sorteia uma para voc\xEA.</section>' : "", '\n  <section class="cx"><div class="in"><div class="pl">').concat(av2(prevP, 96), '<div><div class="lbl">MEU PERFIL</div><h2 class="nm">').concat(esc(p.nome), '</h2><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), " \xB7 ").concat(r ? r.total + " pts \xB7 #" + r.rank : "sem pontos ainda", '</div></div></div></div></section>\n  <section><h2>ESCOLHA SUA FIGURINHA</h2>\n    <div class="figs">').concat(FIGS.map((k) => '<button class="'.concat(!S.fotoNova && sel === "f:" + k ? "on" : "", '" data-a="fig" data-v="f:').concat(k, '" aria-label="').concat(esc(k), '">').concat(ic2(k, 54), "</button>")).join(""), '\n    <label class="up ').concat(S.fotoNova || !S.figSel && String(p.avatar).startsWith("foto") ? "on" : "", '"><input type="file" accept="image/*" data-ch="foto" hidden>').concat(S.fotoNova ? '<img src="'.concat(S.fotoNova, '" alt="">') : '<span class="px">+</span>', "<small>SUA FOTO</small></label></div></section>\n  ").concat(perfilGrupo2(p), '\n  <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no p\xF3dio se voc\xEA chegar ao TOP 3. Seja criativo(a) \u2014 e gentil.</p>\n    <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitoc\xF4ndria tem tanta energia!" value="').concat(esc(S.fraseNova !== void 0 ? S.fraseNova : p.frase), '" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">').concat((S.fraseNova !== void 0 ? S.fraseNova : p.frase || "").length, '</span>/70</div></div></section>\n  <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>').concat(S.primeira ? '<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>' : "", '</div>\n  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">').concat(meusHTML2(), '</div></section>\n  <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>').concat(acessoHTML2(), "</div></section>");
+  };
+  V.alunos = () => {
+    const q = N(S.abusca || ""), gf = S.agrupo || "";
+    const rk = {};
+    S.e.ranking.forEach((r) => rk[r.pessoaId] = r);
+    const nomesJogo = (id) => {
+      const e = estacao(id);
+      return e ? e : null;
+    };
+    const jogou = {};
+    Object.keys(S.e.jaJogaram || {}).forEach((eid) => (S.e.jaJogaram[eid] || []).forEach((pid) => (jogou[pid] = jogou[pid] || []).push(eid)));
+    const lista = S.e.pessoas.filter((p) => (!gf || p.grupoId === gf) && (!q || N(p.nome).includes(q))).sort((a, b) => ((rk[b.id] || {}).total || 0) - ((rk[a.id] || {}).total || 0) || a.nome.localeCompare(b.nome));
+    return '<div class="hrow"><h2>ALUNOS</h2><span class="mut sm">'.concat(lista.length, ' pessoa(s)</span></div>\n  <p class="mut sm">Frases de luta, pontos e jogos que cada um j\xE1 pontuou. Convide algu\xE9m para jogar com voc\xEA ou lance um desafio!</p>\n  <div class="fg" style="margin-bottom:14px"><input data-in="abusca" placeholder="Buscar nome" value="').concat(esc(S.abusca || ""), '"><select data-ch="agrupo"><option value="">Todos os grupos</option>').concat(S.e.grupos.map((g) => '<option value="'.concat(esc(g.id), '" ').concat(g.id === gf ? "selected" : "", ">").concat(esc(g.nome), "</option>")).join(""), '</select></div>\n  <div class="grid g3" id="alist">').concat(lista.slice(0, 120).map((p) => {
+      const r = rk[p.id], g = grupo(p.grupoId), js = (jogou[p.id] || []).map(nomesJogo).filter(Boolean);
+      return '<article class="al cx '.concat(p.id === S.jog ? "pk" : "", '"><div class="in">\n    <div class="pl">').concat(av2(p, 52), '<div><b class="aln">').concat(esc(p.nome), '</b><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), '</div></div><b class="px alp">').concat(r ? r.total : 0, "</b></div>\n    ").concat(p.frase ? '<p class="fr" style="font-size:15px;margin:10px 0 6px">\u201C'.concat(esc(p.frase), "\u201D</p>") : '<p class="mut sm" style="margin:10px 0 6px">Ainda sem frase de luta.</p>', '\n    <div class="row" style="gap:4px;margin-bottom:10px">').concat(js.length ? js.map((e) => '<span title="'.concat(esc(e.nomeJogo), '">').concat(ic2(e.icone, 22), "</span>")).join("") + '<small class="mut">'.concat(js.length, " jogo(s)</small>") : '<small class="mut">Ainda n\xE3o pontuou em nenhum jogo.</small>', "</div>\n    ").concat(S.jog && p.id !== S.jog ? '<div class="row" style="gap:8px"><button class="btn sm" data-a="convidar" data-id="'.concat(esc(p.id), '">CONVIDAR</button><button class="btn sm pk" data-a="desafio" data-id="').concat(esc(p.id), '">').concat(ic2("espadas", 14), " DESAFIAR</button></div>") : "", "\n  </div></article>");
+    }).join(""), "</div>").concat(S.jog ? "" : '<p class="aviso" style="margin-top:16px">Entre com seu nome para convidar ou desafiar algu\xE9m.</p>');
   };
   V.regras = () => {
     const c = cfg();
@@ -2822,6 +2933,105 @@ body.telao .tvb{opacity:.35}
       render2();
     }
   });
+  const LINK = "https://codigom.online/GAME-STATION-127/";
+  A.desafio = (b) => {
+    if (!S.jog) return toast2("Entre com seu nome primeiro.", "erro");
+    modal2('<h2 style="color:var(--p)">'.concat(ic2("espadas", 26), ' LAN\xC7AR DESAFIO</h2><p class="sm">O desafio aparece no tel\xE3o do ranking e no celular de quem voc\xEA desafiou.</p>\n    <div class="grid" style="gap:10px"><label class="f">Quem voc\xEA desafia</label>').concat(escolherPessoaHTML2(b.dataset.id), '\n    <label class="f">Em qual jogo<select id="dsfEst">').concat(optEst2(), '</select></label>\n    <label class="f">Provoca\xE7\xE3o (opcional)<input id="dsfMsg" maxlength="60" placeholder="Ex.: Quero ver voc\xEA ganhar de mim!"></label>\n    <div class="row"><button class="btn pk" data-a="enviarDesafio">DESAFIAR!</button><button class="btn gh" data-a="fecharModal">VOLTAR</button></div></div>'));
+  };
+  A.alvo = (b) => {
+    const p = pessoa(b.dataset.id);
+    $("#alvoId").value = p.id;
+    $("#alvoBusca").value = p.nome;
+    $("#alvoSug").innerHTML = "";
+  };
+  A.enviarDesafio = async () => {
+    const para = $("#alvoId").value;
+    if (!para) return toast2("Escolha quem voc\xEA vai desafiar.", "erro");
+    try {
+      await fazer("desafiar", { de: S.jog, para, estacaoId: $("#dsfEst").value, msg: $("#dsfMsg").value, chave: chaveAparelho2() }, "Desafio lan\xE7ado! Vai aparecer no tel\xE3o.");
+      fecharModal2();
+      SOM.desafio();
+      await atualizar();
+    } catch (x) {
+    }
+  };
+  A.convidar = (b) => {
+    if (!S.jog) return toast2("Entre com seu nome primeiro.", "erro");
+    const minha = S.e.fila.find((f) => f.pessoaId === S.jog && f.status === "aguardando");
+    modal2('<h2>CONVIDAR PARA JOGAR</h2><div class="grid" style="gap:10px"><label class="f">Quem voc\xEA convida</label>'.concat(escolherPessoaHTML2(b.dataset.id), '\n    <label class="f">Para qual jogo<select id="cvEst" data-ch="cvEst">').concat(optEst2(minha && minha.estacaoId), '</select></label>\n    <label class="f">Partida<select id="cvRod"></select></label>\n    <div class="row"><button class="btn" data-a="enviarConvite">ENVIAR PELO WHATSAPP</button><button class="btn gh" data-a="fecharModal">VOLTAR</button></div>\n    <p class="mut sm" style="margin:0">Abre o WhatsApp com a mensagem pronta e o link do app.</p></div>'));
+    preencherRodadas2(minha && minha.rodada);
+  };
+  A.enviarConvite = () => {
+    const p = pessoa($("#alvoId").value), e = estacao($("#cvEst").value), r = +$("#cvRod").value, eu = pessoa(S.jog);
+    const txt = "".concat(p ? primeiro2(p.nome) + ", " : "", "bora jogar ").concat(e.nomeJogo, " (Esta\xE7\xE3o ").concat(e.numero, " \xB7 ").concat(e.disciplina, ") comigo no Game Station 127? Partida ").concat(r, ", por volta de ").concat(hhmm(horaRodada2(e, r)), ". Entra e se inscreve: ").concat(LINK, "  \u2014 ").concat(primeiro2(eu.nome));
+    const url = "https://wa.me/?text=" + encodeURIComponent(txt);
+    try {
+      if (navigator.share) {
+        navigator.share({ text: txt }).catch(() => window.open(url, "_blank"));
+      } else window.open(url, "_blank");
+    } catch (x) {
+      window.open(url, "_blank");
+    }
+    fecharModal2();
+  };
+  A.aceitarDesafio = (b) => {
+    fecharModal2();
+    if (S.view !== "inicio") ir2("inicio");
+    setTimeout(() => A.entrarFila({ dataset: { id: b.dataset.id } }), 50);
+  };
+  const MUS = {
+    on: false,
+    t: null,
+    prox: 0,
+    passo: 0,
+    mel: [72, 0, 75, 0, 79, 0, 75, 79, 84, 0, 79, 0, 75, 0, 77, 79, 72, 0, 75, 0, 79, 0, 82, 0, 80, 0, 79, 77, 75, 0, 74, 0],
+    bai: [48, 48, 55, 55, 51, 51, 55, 55, 44, 44, 51, 51, 46, 46, 50, 50],
+    hz: (n) => 440 * Math.pow(2, (n - 69) / 12),
+    ligar() {
+      SOM.liga();
+      const c = SOM.ctx;
+      if (!c) return;
+      this.on = true;
+      LS.set("musica", true);
+      this.prox = c.currentTime + 0.1;
+      clearInterval(this.t);
+      this.t = setInterval(() => {
+        const dur = 60 / 132 / 2;
+        while (this.prox < c.currentTime + 0.25) {
+          const i = this.passo % 32, m = this.mel[i];
+          if (m) this.toca(this.hz(m), this.prox, dur * 0.9, "square", 0.018);
+          if (i % 2 === 0) this.toca(this.hz(this.bai[i / 2 % 16]), this.prox, dur * 1.8, "triangle", 0.04);
+          if (i % 4 === 2) this.toca(1800, this.prox, 0.03, "square", 6e-3);
+          this.prox += dur;
+          this.passo++;
+        }
+      }, 80);
+    },
+    toca(f, t, d, tipo, v) {
+      const c = SOM.ctx, o = c.createOscillator(), g = c.createGain();
+      o.type = tipo;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(v, t);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + d);
+      o.connect(g);
+      g.connect(c.destination);
+      o.start(t);
+      o.stop(t + d + 0.02);
+    },
+    desligar() {
+      this.on = false;
+      LS.set("musica", false);
+      clearInterval(this.t);
+    }
+  };
+  A.musica = () => {
+    MUS.on ? MUS.desligar() : MUS.ligar();
+    toast2(MUS.on ? "M\xFAsica de fundo ligada." : "M\xFAsica de fundo desligada.");
+    const y = scrollY;
+    render2();
+    scrollTo(0, y);
+    $$(".acb.mus").forEach((b) => b.classList.toggle("on", MUS.on));
+  };
   A.som = () => {
     S.som = !S.som;
     LS.set("som", S.som);
@@ -3242,7 +3452,13 @@ body.telao .tvb{opacity:.35}
     } catch (x) {
     }
   };
-  document.addEventListener("pointerdown", () => SOM.liga(), { once: true });
+  document.addEventListener("pointerdown", () => {
+    SOM.liga();
+    if (LS.get("musica", false) && !MUS.on) {
+      MUS.ligar();
+      $$(".acb.mus").forEach((b) => b.classList.add("on"));
+    }
+  }, { once: true });
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-a]");
     if (!b || !A[b.dataset.a]) return;
@@ -3287,6 +3503,17 @@ body.telao .tvb{opacity:.35}
       n.setSelectionRange(pos, pos);
     } else if (k === "nomeEq") {
       rasc2(estAtual2()).equipes[+el.dataset.i].nome = el.value;
+    } else if (k === "abusca") {
+      S.abusca = el.value;
+      const pos = el.selectionStart;
+      render2();
+      const n = $('[data-in="abusca"]');
+      n.focus();
+      n.setSelectionRange(pos, pos);
+    } else if (k === "alvoBusca") {
+      const q = N(el.value);
+      $("#alvoId").value = "";
+      $("#alvoSug").innerHTML = q.length < 2 ? "" : S.e.pessoas.filter((p) => p.id !== S.jog && q.split(" ").every((x) => N(p.nome).includes(x))).slice(0, 5).map((p) => '<button data-a="alvo" data-id="'.concat(esc(p.id), '">').concat(av2(p, 30), "<span><b>").concat(esc(p.nome), "</b><small>").concat(esc((grupo(p.grupoId) || {}).nome || ""), "</small></span></button>")).join("");
     } else if (k === "frase") {
       S.fraseNova = el.value;
       const c = $("#fc");
@@ -3300,6 +3527,11 @@ body.telao .tvb{opacity:.35}
   });
   document.addEventListener("change", async (ev) => {
     const el = ev.target;
+    if (el.dataset && el.dataset.ch === "agrupo") {
+      S.agrupo = el.value;
+      render2();
+    }
+    if (el.dataset && el.dataset.ch === "cvEst") preencherRodadas2();
     if (el.id === "selRod") {
       const e = estacao($('[data-a="confFila"]').dataset.id);
       $("#rodNomes").innerHTML = rodNomes2(e, +el.value);

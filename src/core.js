@@ -40,7 +40,7 @@ var GSCore = (function () {
   var PARAMS_PADRAO = {
     vitoria: 10, derrota: 2, empate: 5,
     tabela: [10, 6, 4], demais: 2,
-    maiorVence: true, conversao: 'colocacao', fechada: false,
+    maiorVence: true, conversao: 'colocacao', fechada: false, equipesPadrao: 2,
     multiplicador: 1, teto: 20
   };
 
@@ -70,6 +70,7 @@ var GSCore = (function () {
     ['vitoria', 'derrota', 'empate', 'demais', 'multiplicador', 'teto'].forEach(function (k) { p[k] = num(p[k]); });
     p.maiorVence = p.maiorVence !== false && p.maiorVence !== 'false';
     p.fechada = p.fechada === true || p.fechada === 'true';
+    p.equipesPadrao = Math.max(1, Math.min(12, Math.round(num(p.equipesPadrao, 2)) || 2));
     return p;
   }
   function estacaoPub(e) {
@@ -366,6 +367,7 @@ var GSCore = (function () {
       partidasFeitas: contagem,
       ranking: ranking,
       jaJogaram: jaJogaram(pontos),
+      desafios: (repo.getConfig().desafios || []).filter(function (x) { return agora - num(x.ts) < 3 * 3600000; }).slice(-30),
       grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
       recentes: recentes
     };
@@ -486,6 +488,25 @@ var GSCore = (function () {
     var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
     return A.entrarFila(repo, { pessoaId: d.pessoaId, estacaoId: d.estacaoId, rodada: d.rodada, porRepresentante: true, por: t.rotulo });
   };
+  // desafio: um jogador desafia outro para um jogo (aparece no ranking e no celular do desafiado)
+  A.desafiar = function (repo, d) {
+    var ps = repo.all('Pessoas'), de = ps.filter(function (x) { return x.id === d.de; })[0], para = ps.filter(function (x) { return x.id === d.para; })[0];
+    if (!de || !para) erro('Jogador não encontrado.');
+    if (de.id === para.id) erro('Escolha outra pessoa para desafiar.');
+    var chave = String(d.chave || '');
+    if (de.chave && de.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
+    var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
+    if (!est) erro('Escolha o jogo do desafio.');
+    var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
+    var meus = lista.filter(function (x) { return x.de === de.id && agora - num(x.ts) < 10 * 60000; });
+    if (meus.length >= 3) erro('Calma! No máximo 3 desafios a cada 10 minutos.');
+    var dsf = { id: 'd' + repo.uid(), de: de.id, para: para.id, estacaoId: est.id, ts: agora, msg: String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
+    lista.push(dsf); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 6 * 3600000; }).slice(-60);
+    if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
+    repo.setConfig(c);
+    return dsf;
+  };
+
   A.alternarInscricoes = function (repo, d, s) {
     var t = exigir(repo, s, 'representante'); exigirEstacao(t, d.estacaoId);
     var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
@@ -639,6 +660,7 @@ var GSCore = (function () {
     novo.atualizacaoSeg = Math.max(15, Math.min(120, novo.atualizacaoSeg));
     novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
     novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
+    var bruto = repo.getConfig(); if (bruto.desafios) novo.desafios = bruto.desafios;
     repo.setConfig(novo);
     return novo;
   };
@@ -782,6 +804,7 @@ var GSCore = (function () {
     exigir(repo, s, 'coordenacao');
     if (d.confirmacao !== 'ZERAR') erro('Digite ZERAR para confirmar.');
     repo.clear('Fila'); repo.clear('Partidas'); repo.clear('Pontos');
+    var cz = repo.getConfig(); delete cz.desafios; repo.setConfig(cz);
     return true;
   };
 
