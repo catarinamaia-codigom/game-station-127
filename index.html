@@ -42,6 +42,10 @@ p{margin:.3em 0 .8em}
 #topo{position:sticky;top:0;z-index:40;background:rgba(0,0,0,.92);backdrop-filter:blur(4px);border-bottom:2px solid var(--g)}
 #topo .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;padding-bottom:8px}
 #topo .st{font:700 12px/1.2 var(--sk);color:var(--mu);text-align:right;display:flex;align-items:center;gap:8px}
+#topo .tr{display:flex;align-items:center;gap:10px}
+#topo .acb{background:none;border:2px solid var(--p);color:var(--p);font:700 12px/1 var(--sk);padding:8px 10px;cursor:pointer;min-height:36px;white-space:nowrap}
+#topo .acb:hover,#topo .acb:focus-visible{background:var(--p);color:#fff;outline:none}
+@media(max-width:420px){#topo .st{font-size:10px}}
 #topo .dot{width:9px;height:9px;background:var(--g);display:inline-block;animation:blink 1.2s steps(2) infinite}
 #topo .dot.off{background:var(--p)}
 @keyframes blink{50%{opacity:.15}}
@@ -53,7 +57,7 @@ p{margin:.3em 0 .8em}
 .logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
 </style>
 <div id="demo" hidden></div>
-<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div></div></header>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
 
 <style>
 .cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
@@ -1706,7 +1710,8 @@ V.perfil = () => {
   <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no pódio se você chegar ao TOP 3. Seja criativo(a) — e gentil.</p>
     <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitocôndria tem tanta energia!" value="${esc(S.fraseNova !== undefined ? S.fraseNova : p.frase)}" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">${(S.fraseNova !== undefined ? S.fraseNova : p.frase || '').length}</span>/70</div></div></section>
   <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>${S.primeira ? `<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>` : ''}</div>
-  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">${meusHTML()}</div></section>`;
+  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">${meusHTML()}</div></section>
+  <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>${acessoHTML()}</div></section>`;
 };
 V.regras = () => {
   const c = cfg();
@@ -2065,6 +2070,20 @@ const A = {};
 A.home = () => ir(S.jog ? 'inicio' : 'login');
 A.ir = b => ir(b.dataset.v);
 A.fecharModal = fecharModal;
+function acessoHTML(compacto) {
+  const p = papel();
+  if (p) return `<div class="grid" style="gap:10px">${compacto ? '' : `<p class="sm">Você está como <b>${p === 'coordenacao' ? 'COORDENAÇÃO' : 'REPRESENTANTE'}</b>${S.ses.rotulo && S.ses.rotulo !== 'Coordenação' ? ' · ' + esc(S.ses.rotulo) : ''}.</p>`}
+    <button class="btn full" data-a="irF" data-v="estacao">TELA DA ESTAÇÃO</button>
+    ${p === 'coordenacao' ? `<button class="btn full" data-a="irF" data-v="config">CONFIGURAÇÕES</button>` : ''}
+    <button class="btn full gh pk" data-a="sairSessaoF">ENCERRAR SESSÃO</button></div>`;
+  return `<div class="grid" style="gap:10px">
+    <button class="btn full" data-a="irF" data-v="token">SOU REPRESENTANTE</button>
+    <button class="btn full pk" data-a="irF" data-v="coord">SOU DA COORDENAÇÃO</button>
+    <p class="mut sm" style="margin:0">Representante entra com o token entregue pela coordenação (uso único). Coordenação entra com senha.</p></div>`;
+}
+A.acesso = () => modal(`<h2>ACESSO DA EQUIPE</h2>${acessoHTML()}<div class="row" style="margin-top:12px"><button class="btn gh" data-a="fecharModal">FECHAR</button></div>`);
+A.irF = b => { fecharModal(); ir(b.dataset.v); };
+A.sairSessaoF = () => { fecharModal(); A.sairSessao(); };
 A.confOk = () => { fecharModal(); confRes && confRes(true); confRes = null; };
 A.confNo = () => { fecharModal(); confRes && confRes(false); confRes = null; };
 A.escolherJog = b => {
