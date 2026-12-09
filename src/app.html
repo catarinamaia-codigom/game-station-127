@@ -924,6 +924,7 @@ V.estacao = () => {
   const sel = fixo ? '' : `<div class="sel">${S.e.estacoes.map(x => `<button class="${x.id === e.id ? 'on' : ''}" data-a="selEst" data-id="${esc(x.id)}">${ic(x.icone, 28)}<span>EST. ${x.numero}</span>${S.e.partidasAtivas[x.id] ? '<i class="live"></i>' : ''}</button>`).join('')}</div>`;
   const at = S.e.partidasAtivas[e.id];
   return `${sel}<div class="eh">${ic(e.icone, 60)}<div><div class="lbl">ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</div><h1>${esc(e.nomeJogo)}</h1><div class="meta"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade}/PARTIDA</span>${chipTempo(e)}<span class="chip mu">${esc(GSCore.SISTEMAS[e.sistema])}</span>${e.ativo ? '' : '<span class="chip fill pk">DESATIVADA</span>'}</div>${tReal(e) ? `<div class="mut sm" style="margin-top:6px">Média real (${tReal(e).n} partidas): <b style="color:#fff">${fmtMin(tReal(e).dur)} min</b> de jogo + <b style="color:#fff">${fmtMin(tReal(e).espera)} min</b> de troca. Os horários das inscrições usam essa média.</div>` : ''}</div></div>
+  <div class="row" style="margin:-4px 0 16px"><button class="btn sm pk" data-a="regrasEst" data-id="${esc(e.id)}">${ic('estrela', 16)} REGRAS DESTE JOGO</button></div>
   <div class="eg"><section class="cx"><div class="in">${at ? (at.status === 'finalizada' ? painelFinalizada(e, at) : painelAndamento(e, at)) : painelMontar(e)}</div></section>
   <section class="cx pk"><div class="in">${painelFila(e)}</div></section></div>
   <p class="pe">Sessão: <b>${esc(S.ses.rotulo)}</b> · <button class="lnk" data-a="sairSessao">Encerrar sessão neste aparelho</button></p>`;
@@ -1224,6 +1225,14 @@ const A = {};
 A.home = () => ir(S.jog ? 'inicio' : 'login');
 A.ir = b => ir(b.dataset.v);
 A.fecharModal = fecharModal;
+A.regrasEst = b => {
+  const e = estacao(b.dataset.id); if (!e) return;
+  modal(`<div class="row" style="gap:12px;margin-bottom:10px">${ic(e.icone, 44)}<div><div class="lbl">ESTAÇÃO ${e.numero} · ${esc(e.disciplina)}</div><h2 style="margin:0;color:#fff">${esc(e.nomeJogo)}</h2></div></div>
+    <div class="row" style="gap:6px;margin-bottom:12px"><span class="chip">${e.modo === 'equipe' ? 'EQUIPE' : 'INDIVIDUAL'}</span><span class="chip w">${e.capacidade} / PARTIDA</span>${chipTempo(e)}</div>
+    <h3 style="color:var(--g)">PONTUAÇÃO</h3><ul style="margin:6px 0 14px;padding-left:20px">${GSCore.descreverPontuacao(e).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+    <h3 style="color:var(--g)">COMO JOGAR</h3>${e.regras ? `<div style="white-space:pre-wrap;background:#000;border-left:4px solid var(--p);padding:10px 12px">${esc(e.regras)}</div>` : '<p class="mut">As regras ainda não foram cadastradas. A coordenação preenche em Configurações → Estações.</p>'}
+    <div class="row" style="margin-top:16px"><button class="btn" data-a="fecharModal">FECHAR</button></div>`);
+};
 function acessoHTML(compacto) {
   const p = papel();
   if (p) return `<div class="grid" style="gap:10px">${compacto ? '' : `<p class="sm">Você está como <b>${p === 'coordenacao' ? 'COORDENAÇÃO' : 'REPRESENTANTE'}</b>${S.ses.rotulo && S.ses.rotulo !== 'Coordenação' ? ' · ' + esc(S.ses.rotulo) : ''}.</p>`}

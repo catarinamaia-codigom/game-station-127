@@ -1385,15 +1385,15 @@ body.telao .tvb{opacity:.35}
   }
   function sementes() {
     var g = [
-      ["g1", "Grupo Citologia", "celula"],
-      ["g2", "Grupo Histologia", "tecido"],
-      ["g3", "Grupo Anatomia I", "femur"],
-      ["g4", "Grupo Anatomia II", "coracao"],
-      ["g5", "Grupo Bioqu\xEDmica I", "molecula"],
-      ["g6", "Grupo Bioqu\xEDmica II", "mitocondria"],
-      ["g7", "Grupo Biof\xEDsica", "atomo"],
-      ["g8", "Grupo Fisiologia", "pulmoes"],
-      ["g9", "Grupo Gen\xE9tica", "dna"],
+      ["g1", "Grupo 1 \xB7 Histologia", "tecido"],
+      ["g2", "Grupo 2 \xB7 Bioqu\xEDmica", "molecula"],
+      ["g3", "Grupo 3 \xB7 Anatomia", "femur"],
+      ["g4", "Grupo 4 \xB7 Bioqu\xEDmica", "mitocondria"],
+      ["g5", "Grupo 5 \xB7 Citologia", "celula"],
+      ["g6", "Grupo 6 \xB7 Biof\xEDsica", "atomo"],
+      ["g7", "Grupo 7 \xB7 Anatomia", "coracao"],
+      ["g8", "Grupo 8 \xB7 Fisiologia", "pulmoes"],
+      ["g9", "Grupo 9 \xB7 Gen\xE9tica", "dna"],
       ["forasteiros", "Forasteiros", "alien"],
       ["professores", "Professores", "capelo"]
     ].map(function(x, i) {
@@ -2473,7 +2473,7 @@ body.telao .tvb{opacity:.35}
     const fixo = S.ses.estacaoId;
     const sel = fixo ? "" : '<div class="sel">'.concat(S.e.estacoes.map((x) => '<button class="'.concat(x.id === e.id ? "on" : "", '" data-a="selEst" data-id="').concat(esc(x.id), '">').concat(ic2(x.icone, 28), "<span>EST. ").concat(x.numero, "</span>").concat(S.e.partidasAtivas[x.id] ? '<i class="live"></i>' : "", "</button>")).join(""), "</div>");
     const at = S.e.partidasAtivas[e.id];
-    return "".concat(sel, '<div class="eh">').concat(ic2(e.icone, 60), '<div><div class="lbl">ESTA\xC7\xC3O ').concat(e.numero, " \xB7 ").concat(esc(e.disciplina), "</div><h1>").concat(esc(e.nomeJogo), '</h1><div class="meta"><span class="chip">').concat(e.modo === "equipe" ? "EQUIPE" : "INDIVIDUAL", '</span><span class="chip w">').concat(e.capacidade, "/PARTIDA</span>").concat(chipTempo2(e), '<span class="chip mu">').concat(esc(GSCore.SISTEMAS[e.sistema]), "</span>").concat(e.ativo ? "" : '<span class="chip fill pk">DESATIVADA</span>', "</div>").concat(tReal2(e) ? '<div class="mut sm" style="margin-top:6px">M\xE9dia real ('.concat(tReal2(e).n, ' partidas): <b style="color:#fff">').concat(fmtMin(tReal2(e).dur), ' min</b> de jogo + <b style="color:#fff">').concat(fmtMin(tReal2(e).espera), " min</b> de troca. Os hor\xE1rios das inscri\xE7\xF5es usam essa m\xE9dia.</div>") : "", '</div></div>\n  <div class="eg"><section class="cx"><div class="in">').concat(at ? at.status === "finalizada" ? painelFinalizada2(e, at) : painelAndamento2(e, at) : painelMontar2(e), '</div></section>\n  <section class="cx pk"><div class="in">').concat(painelFila2(e), '</div></section></div>\n  <p class="pe">Sess\xE3o: <b>').concat(esc(S.ses.rotulo), '</b> \xB7 <button class="lnk" data-a="sairSessao">Encerrar sess\xE3o neste aparelho</button></p>');
+    return "".concat(sel, '<div class="eh">').concat(ic2(e.icone, 60), '<div><div class="lbl">ESTA\xC7\xC3O ').concat(e.numero, " \xB7 ").concat(esc(e.disciplina), "</div><h1>").concat(esc(e.nomeJogo), '</h1><div class="meta"><span class="chip">').concat(e.modo === "equipe" ? "EQUIPE" : "INDIVIDUAL", '</span><span class="chip w">').concat(e.capacidade, "/PARTIDA</span>").concat(chipTempo2(e), '<span class="chip mu">').concat(esc(GSCore.SISTEMAS[e.sistema]), "</span>").concat(e.ativo ? "" : '<span class="chip fill pk">DESATIVADA</span>', "</div>").concat(tReal2(e) ? '<div class="mut sm" style="margin-top:6px">M\xE9dia real ('.concat(tReal2(e).n, ' partidas): <b style="color:#fff">').concat(fmtMin(tReal2(e).dur), ' min</b> de jogo + <b style="color:#fff">').concat(fmtMin(tReal2(e).espera), " min</b> de troca. Os hor\xE1rios das inscri\xE7\xF5es usam essa m\xE9dia.</div>") : "", '</div></div>\n  <div class="row" style="margin:-4px 0 16px"><button class="btn sm pk" data-a="regrasEst" data-id="').concat(esc(e.id), '">').concat(ic2("estrela", 16), ' REGRAS DESTE JOGO</button></div>\n  <div class="eg"><section class="cx"><div class="in">').concat(at ? at.status === "finalizada" ? painelFinalizada2(e, at) : painelAndamento2(e, at) : painelMontar2(e), '</div></section>\n  <section class="cx pk"><div class="in">').concat(painelFila2(e), '</div></section></div>\n  <p class="pe">Sess\xE3o: <b>').concat(esc(S.ses.rotulo), '</b> \xB7 <button class="lnk" data-a="sairSessao">Encerrar sess\xE3o neste aparelho</button></p>');
   };
   async function carregarAdmin() {
     try {
@@ -2546,6 +2546,11 @@ body.telao .tvb{opacity:.35}
   A.home = () => ir2(S.jog ? "inicio" : "login");
   A.ir = (b) => ir2(b.dataset.v);
   A.fecharModal = fecharModal2;
+  A.regrasEst = (b) => {
+    const e = estacao(b.dataset.id);
+    if (!e) return;
+    modal2('<div class="row" style="gap:12px;margin-bottom:10px">'.concat(ic2(e.icone, 44), '<div><div class="lbl">ESTA\xC7\xC3O ').concat(e.numero, " \xB7 ").concat(esc(e.disciplina), '</div><h2 style="margin:0;color:#fff">').concat(esc(e.nomeJogo), '</h2></div></div>\n    <div class="row" style="gap:6px;margin-bottom:12px"><span class="chip">').concat(e.modo === "equipe" ? "EQUIPE" : "INDIVIDUAL", '</span><span class="chip w">').concat(e.capacidade, " / PARTIDA</span>").concat(chipTempo2(e), '</div>\n    <h3 style="color:var(--g)">PONTUA\xC7\xC3O</h3><ul style="margin:6px 0 14px;padding-left:20px">').concat(GSCore.descreverPontuacao(e).map((l) => "<li>".concat(esc(l), "</li>")).join(""), '</ul>\n    <h3 style="color:var(--g)">COMO JOGAR</h3>').concat(e.regras ? '<div style="white-space:pre-wrap;background:#000;border-left:4px solid var(--p);padding:10px 12px">'.concat(esc(e.regras), "</div>") : '<p class="mut">As regras ainda n\xE3o foram cadastradas. A coordena\xE7\xE3o preenche em Configura\xE7\xF5es \u2192 Esta\xE7\xF5es.</p>', '\n    <div class="row" style="margin-top:16px"><button class="btn" data-a="fecharModal">FECHAR</button></div>'));
+  };
   A.acesso = () => modal2("<h2>ACESSO DA EQUIPE</h2>".concat(acessoHTML2(), '<div class="row" style="margin-top:12px"><button class="btn gh" data-a="fecharModal">FECHAR</button></div>'));
   A.irF = (b) => {
     fecharModal2();

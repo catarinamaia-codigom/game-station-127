@@ -757,9 +757,9 @@ var GSCore = (function () {
   // ------------------------------------------------------- dados iniciais
   function sementes() {
     var g = [
-      ['g1', 'Grupo Citologia', 'celula'], ['g2', 'Grupo Histologia', 'tecido'], ['g3', 'Grupo Anatomia I', 'femur'],
-      ['g4', 'Grupo Anatomia II', 'coracao'], ['g5', 'Grupo Bioquímica I', 'molecula'], ['g6', 'Grupo Bioquímica II', 'mitocondria'],
-      ['g7', 'Grupo Biofísica', 'atomo'], ['g8', 'Grupo Fisiologia', 'pulmoes'], ['g9', 'Grupo Genética', 'dna'],
+      ['g1', 'Grupo 1 · Histologia', 'tecido'], ['g2', 'Grupo 2 · Bioquímica', 'molecula'], ['g3', 'Grupo 3 · Anatomia', 'femur'],
+      ['g4', 'Grupo 4 · Bioquímica', 'mitocondria'], ['g5', 'Grupo 5 · Citologia', 'celula'], ['g6', 'Grupo 6 · Biofísica', 'atomo'],
+      ['g7', 'Grupo 7 · Anatomia', 'coracao'], ['g8', 'Grupo 8 · Fisiologia', 'pulmoes'], ['g9', 'Grupo 9 · Genética', 'dna'],
       ['forasteiros', 'Forasteiros', 'alien'], ['professores', 'Professores', 'capelo']
     ].map(function (x, i) { return { id: x[0], nome: x[1], icone: x[2], ordem: i + 1 }; });
     var e = [
