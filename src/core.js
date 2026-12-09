@@ -545,6 +545,20 @@ var GSCore = (function () {
     repo.setConfig(c);
     return a;
   };
+  A.apagarPosts = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    var c = repo.getConfig(), ids = d.tudo ? (c.desafios || []).map(function (x) { return x.id; }) : (d.ids || []);
+    c.desafios = (c.desafios || []).filter(function (x) { return ids.indexOf(x.id) < 0; });
+    if (c.reacoes) ids.forEach(function (id) { delete c.reacoes['m:' + id]; });
+    repo.setConfig(c);
+    return ids.length;
+  };
+  A.apagarFrase = function (repo, d, s) {
+    exigir(repo, s, 'coordenacao');
+    repo.update('Pessoas', d.id, { frase: '' });
+    var c = repo.getConfig(); if (c.reacoes && c.reacoes['f:' + d.id]) { delete c.reacoes['f:' + d.id]; repo.setConfig(c); }
+    return true;
+  };
   A.apagarPost = function (repo, d, s) {
     var c = repo.getConfig(), lista = c.desafios || [], post = lista.filter(function (x) { return x.id === d.id; })[0];
     if (!post) return true;

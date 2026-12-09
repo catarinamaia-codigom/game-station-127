@@ -443,6 +443,10 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.mlist{display:grid;gap:6px;margin-top:10px}
+.mrow{display:grid;grid-template-columns:auto 34px minmax(0,1fr) auto;gap:10px;align-items:center;background:#000;border:2px solid #262626;padding:8px 10px;cursor:pointer}
+div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
+.mrow.on{border-color:var(--p);background:#1a0610}.mrow i{color:var(--g)}
 .rx{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .rx button{background:#111;border:2px solid #333;color:#fff;font-size:17px;line-height:1;padding:6px 9px;min-height:38px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
 .rx button b{font:400 11px var(--px);color:var(--g)}
@@ -1157,7 +1161,7 @@ function celebrar(e, dist) {
 async function carregarAdmin() {
   try { S.adm = await api('adminDados'); if (S.view === 'config') render(); } catch (e) { toast(e.message, 'erro'); if (/Sessão inválida/.test(e.message)) sairSessao(true); }
 }
-const ABAS = [['evento', 'EVENTO'], ['estacoes', 'ESTAÇÕES / JOGOS'], ['grupos', 'GRUPOS'], ['pessoas', 'PESSOAS'], ['tokens', 'TOKENS'], ['pontos', 'PONTOS / AUDITORIA']];
+const ABAS = [['evento', 'EVENTO'], ['estacoes', 'ESTAÇÕES / JOGOS'], ['grupos', 'GRUPOS'], ['pessoas', 'PESSOAS'], ['mural', 'MURAL / FRASES'], ['tokens', 'TOKENS'], ['pontos', 'PONTOS / AUDITORIA']];
 V.config = () => {
   const t = S.ctab;
   return `<div class="hrow"><h2>CONFIGURAÇÕES</h2><button class="lnk sm" data-a="sairSessao">Sair da coordenação</button></div>
@@ -1251,6 +1255,19 @@ C.pessoas = () => {
     <input data-in="pbusca" placeholder="Buscar pessoa" value="${esc(S.pbusca)}" style="margin-bottom:10px">
     <div id="plist">${lista.slice(0, 80).map(p => `<form data-f="pessoa" data-id="${esc(p.id)}" class="pr"><input name="nome" value="${esc(p.nome)}" aria-label="Nome"><select name="tipo" aria-label="Tipo">${['aluno', 'forasteiro', 'professor'].map(t => `<option ${t === p.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select><select name="grupoId" aria-label="Grupo"><option value="">— sem grupo —</option>${optG(p.grupoId)}</select><span class="row" style="gap:6px">${av(p, 30)}<button class="btn sm" type="submit">OK</button>${p.avatar || p.frase || p.perfil ? `<button class="btn sm gh" type="button" data-a="limparPerfil" data-id="${esc(p.id)}" title="Apaga figurinha, foto e frase e libera o perfil para outro aparelho">LIMPAR PERFIL</button>` : ''}<button class="btn sm gh pk" type="button" data-a="remPessoa" data-id="${esc(p.id)}" aria-label="Remover">×</button></span></form>`).join('')}
     ${lista.length > 80 ? `<p class="mut sm">Mostrando 80 de ${lista.length}. Use a busca.</p>` : ''}</div></section>`;
+};
+C.mural = () => {
+  const tf = S.mtipo || '', todos = (S.e.desafios || []).slice().reverse().filter(d => !tf || (d.tipo || 'desafio') === tf);
+  const sel = S.msel = S.msel || new Set();
+  const TIPO = { desafio: 'DESAFIO', provocacao: 'PROVOCAÇÃO', convite: 'CONVITE' };
+  const frases = S.e.pessoas.filter(p => p.frase);
+  return `<section class="cx hot"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL (${(S.e.desafios || []).length})</h2>
+    <div class="row" style="gap:8px"><select data-ch="mtipo" style="width:auto"><option value="">Tudo</option>${Object.keys(TIPO).map(k => `<option value="${k}" ${k === tf ? 'selected' : ''}>${TIPO[k]}</option>`).join('')}</select>
+    <button class="btn sm" data-a="mTodos">${sel.size && sel.size === todos.length ? 'DESMARCAR' : 'MARCAR TODOS'}</button>
+    <button class="btn sm pk" data-a="mApagarSel" ${sel.size ? '' : 'disabled'}>APAGAR ${sel.size || ''} MARCADO(S)</button>
+    <button class="btn sm gh pk" data-a="mApagarTudo">LIMPAR MURAL INTEIRO</button></div></div>
+    <div class="mlist">${todos.map(d => { const a = pessoa(d.de) || {}, b = d.para && pessoa(d.para), e = d.estacaoId && estacao(d.estacaoId); return `<label class="mrow ${sel.has(d.id) ? 'on' : ''}"><input type="checkbox" data-ch="msel" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}>${av(a, 30)}<span><b>${esc(a.nome || '?')}</b> <span class="chip ${(d.tipo || 'desafio') === 'desafio' ? 'pk' : ''}">${TIPO[d.tipo || 'desafio']}</span> <small class="mut">${ha(d.ts)}</small><br>${b ? '→ ' + esc(b.nome) + ' ' : ''}${e ? '· ' + esc(e.nomeJogo) + ' ' : ''}${d.msg ? `<i>“${esc(d.msg)}”</i>` : ''}</span><button class="btn sm gh pk" type="button" data-a="apagarPost" data-id="${esc(d.id)}">APAGAR</button></label>`; }).join('') || '<div class="vazio">Mural vazio.</div>'}</div></div></section>
+  <section><h2>FRASES DE LUTA (${frases.length})</h2><div class="mlist">${frases.map(p => `<div class="mrow">${av(p, 30)}<span><b>${esc(p.nome)}</b><br><i>“${esc(p.frase)}”</i> ${reacoesHTML('f:' + p.id, true)}</span><button class="btn sm gh pk" data-a="apagarFrase" data-id="${esc(p.id)}">APAGAR FRASE</button></div>`).join('') || '<div class="vazio">Ninguém escreveu frase ainda.</div>'}</div></section>`;
 };
 C.tokens = () => {
   const A = S.adm; if (!A) return `<p class="mut">Carregando tokens…</p>`;
@@ -1498,6 +1515,20 @@ A.reagir = async b => {
   try { const novo = await apiInsistente('reagir', { alvo, emoji: em, pessoaId: S.jog, chave: chaveAparelho() }); r[alvo] = novo; }
   catch (e) { toast(e.message, 'erro'); atualizar(true); }
 };
+A.mTodos = () => { const tf = S.mtipo || '', ids = (S.e.desafios || []).filter(d => !tf || (d.tipo || 'desafio') === tf).map(d => d.id); S.msel = S.msel && S.msel.size === ids.length ? new Set() : new Set(ids); render(); };
+A.mApagarSel = async () => {
+  const ids = [...(S.msel || [])]; if (!ids.length) return;
+  if (!(await confirmar(`Apagar ${ids.length} mensagem(ns) do mural?`, 'APAGAR', true))) return;
+  try { await fazer('apagarPosts', { ids }, 'Apagado.'); S.msel = new Set(); await atualizar(); render(); } catch (x) { }
+};
+A.mApagarTudo = async () => {
+  if (!(await confirmar('Apagar TODO o mural (desafios, provocações e convites)?', 'LIMPAR TUDO', true))) return;
+  try { await fazer('apagarPosts', { tudo: true }, 'Mural limpo.'); S.msel = new Set(); await atualizar(); render(); } catch (x) { }
+};
+A.apagarFrase = async b => {
+  if (!(await confirmar('Apagar a frase de luta desta pessoa?', 'APAGAR', true))) return;
+  try { await fazer('apagarFrase', { id: b.dataset.id }, 'Frase apagada.'); await atualizar(); render(); } catch (x) { }
+};
 A.provocar = async () => {
   const el = $('#provoc'), msg = el ? el.value.trim() : ''; if (msg.length < 2) return toast('Escreva sua provocação.', 'erro');
   try { await fazer('postar', { de: S.jog, tipo: 'provocacao', msg, chave: chaveAparelho() }, 'Provocação enviada!'); el.value = ''; await atualizar(); render(); } catch (x) { }
@@ -1725,6 +1756,8 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.ch === 'agrupo') { S.agrupo = el.value; render(); }
+  if (el.dataset && el.dataset.ch === 'mtipo') { S.mtipo = el.value; S.msel = new Set(); render(); }
+  if (el.dataset && el.dataset.ch === 'msel') { S.msel = S.msel || new Set(); el.checked ? S.msel.add(el.value) : S.msel.delete(el.value); const y = scrollY; render(); scrollTo(0, y); }
   if (el.dataset && el.dataset.ch === 'cvEst') preencherRodadas();
   if (el.id === 'selRod') { const e = estacao($('[data-a="confFila"]').dataset.id); $('#rodNomes').innerHTML = rodNomes(e, +el.value); }
   if (el.dataset && el.dataset.ch === 'grupo' && el.value) {

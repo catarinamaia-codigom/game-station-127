@@ -443,6 +443,10 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.mlist{display:grid;gap:6px;margin-top:10px}
+.mrow{display:grid;grid-template-columns:auto 34px minmax(0,1fr) auto;gap:10px;align-items:center;background:#000;border:2px solid #262626;padding:8px 10px;cursor:pointer}
+div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
+.mrow.on{border-color:var(--p);background:#1a0610}.mrow i{color:var(--g)}
 .rx{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .rx button{background:#111;border:2px solid #333;color:#fff;font-size:17px;line-height:1;padding:6px 9px;min-height:38px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
 .rx button b{font:400 11px var(--px);color:var(--g)}
@@ -1156,6 +1160,30 @@ body.telao .tvb{opacity:.35}
     if (!eu.chave && chave.length >= 12) repo.update("Pessoas", eu.id, { chave });
     repo.setConfig(c);
     return a;
+  };
+  A.apagarPosts = function(repo, d, s) {
+    exigir(repo, s, "coordenacao");
+    var c = repo.getConfig(), ids = d.tudo ? (c.desafios || []).map(function(x) {
+      return x.id;
+    }) : d.ids || [];
+    c.desafios = (c.desafios || []).filter(function(x) {
+      return ids.indexOf(x.id) < 0;
+    });
+    if (c.reacoes) ids.forEach(function(id) {
+      delete c.reacoes["m:" + id];
+    });
+    repo.setConfig(c);
+    return ids.length;
+  };
+  A.apagarFrase = function(repo, d, s) {
+    exigir(repo, s, "coordenacao");
+    repo.update("Pessoas", d.id, { frase: "" });
+    var c = repo.getConfig();
+    if (c.reacoes && c.reacoes["f:" + d.id]) {
+      delete c.reacoes["f:" + d.id];
+      repo.setConfig(c);
+    }
+    return true;
   };
   A.apagarPost = function(repo, d, s) {
     var c = repo.getConfig(), lista = c.desafios || [], post = lista.filter(function(x) {
@@ -2829,7 +2857,7 @@ body.telao .tvb{opacity:.35}
       if (/Sessão inválida/.test(e.message)) sairSessao2(true);
     }
   }
-  const ABAS = [["evento", "EVENTO"], ["estacoes", "ESTA\xC7\xD5ES / JOGOS"], ["grupos", "GRUPOS"], ["pessoas", "PESSOAS"], ["tokens", "TOKENS"], ["pontos", "PONTOS / AUDITORIA"]];
+  const ABAS = [["evento", "EVENTO"], ["estacoes", "ESTA\xC7\xD5ES / JOGOS"], ["grupos", "GRUPOS"], ["pessoas", "PESSOAS"], ["mural", "MURAL / FRASES"], ["tokens", "TOKENS"], ["pontos", "PONTOS / AUDITORIA"]];
   V.config = () => {
     const t = S.ctab;
     return '<div class="hrow"><h2>CONFIGURA\xC7\xD5ES</h2><button class="lnk sm" data-a="sairSessao">Sair da coordena\xE7\xE3o</button></div>\n  <div class="tabs">'.concat(ABAS.map(([k, l]) => '<button class="'.concat(t === k ? "on" : "", '" data-a="ctab" data-v="').concat(k, '">').concat(l, "</button>")).join(""), "</div>\n  ").concat((C[t] || C.evento)());
@@ -2853,6 +2881,16 @@ body.telao .tvb{opacity:.35}
     S.e.pessoas.forEach((p) => cont[p.grupoId] = (cont[p.grupoId] || 0) + 1);
     const semG = S.e.pessoas.filter((p) => !grupo(p.grupoId)).length;
     return '<section class="cx"><div class="in"><h2>IMPORTAR LISTA</h2>\n    <p class="sm">Cole uma pessoa por linha. Formato: <code>Nome ; Grupo</code> \u2014 o grupo pode ser o nome (\u201CGrupo Gen\xE9tica\u201D) ou o n\xFAmero (9). D\xE1 para colar direto de uma planilha com duas colunas. Para professores ou forasteiros, use <code>Nome ; professor</code> ou <code>Nome ; forasteiro</code>. Nomes repetidos s\xE3o ignorados.</p>\n    <form data-f="import" class="grid"><textarea name="texto" rows="7" placeholder="Maria Clara Souto ; 3&#10;Jo\xE3o Pedro Freitas ; Grupo Gen\xE9tica&#10;Profa. Ana Lima ; professor"></textarea>\n    <label class="f">Se a linha n\xE3o tiver grupo, colocar em<select name="grupoPadrao"><option value="">\u2014 deixar sem grupo \u2014</option>'.concat(optG("", true), '</select></label>\n    <button class="btn" type="submit">IMPORTAR</button></form></div></section>\n  <section><div class="hrow"><h2>PESSOAS (').concat(S.e.pessoas.length, ')</h2><span class="mut sm">').concat(S.e.grupos.map((g) => "".concat(esc(g.nome.replace("Grupo ", "")), ": ").concat(cont[g.id] || 0)).join(" \xB7 ")).concat(semG ? ' \xB7 <b style="color:var(--p)">sem grupo: '.concat(semG, "</b>") : "", '</span></div>\n    <input data-in="pbusca" placeholder="Buscar pessoa" value="').concat(esc(S.pbusca), '" style="margin-bottom:10px">\n    <div id="plist">').concat(lista.slice(0, 80).map((p) => '<form data-f="pessoa" data-id="'.concat(esc(p.id), '" class="pr"><input name="nome" value="').concat(esc(p.nome), '" aria-label="Nome"><select name="tipo" aria-label="Tipo">').concat(["aluno", "forasteiro", "professor"].map((t) => "<option ".concat(t === p.tipo ? "selected" : "", ">").concat(t, "</option>")).join(""), '</select><select name="grupoId" aria-label="Grupo"><option value="">\u2014 sem grupo \u2014</option>').concat(optG(p.grupoId), '</select><span class="row" style="gap:6px">').concat(av2(p, 30), '<button class="btn sm" type="submit">OK</button>').concat(p.avatar || p.frase || p.perfil ? '<button class="btn sm gh" type="button" data-a="limparPerfil" data-id="'.concat(esc(p.id), '" title="Apaga figurinha, foto e frase e libera o perfil para outro aparelho">LIMPAR PERFIL</button>') : "", '<button class="btn sm gh pk" type="button" data-a="remPessoa" data-id="').concat(esc(p.id), '" aria-label="Remover">\xD7</button></span></form>')).join(""), "\n    ").concat(lista.length > 80 ? '<p class="mut sm">Mostrando 80 de '.concat(lista.length, ". Use a busca.</p>") : "", "</div></section>");
+  };
+  C.mural = () => {
+    const tf = S.mtipo || "", todos = (S.e.desafios || []).slice().reverse().filter((d) => !tf || (d.tipo || "desafio") === tf);
+    const sel = S.msel = S.msel || /* @__PURE__ */ new Set();
+    const TIPO = { desafio: "DESAFIO", provocacao: "PROVOCA\xC7\xC3O", convite: "CONVITE" };
+    const frases3 = S.e.pessoas.filter((p) => p.frase);
+    return '<section class="cx hot"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL ('.concat((S.e.desafios || []).length, ')</h2>\n    <div class="row" style="gap:8px"><select data-ch="mtipo" style="width:auto"><option value="">Tudo</option>').concat(Object.keys(TIPO).map((k) => '<option value="'.concat(k, '" ').concat(k === tf ? "selected" : "", ">").concat(TIPO[k], "</option>")).join(""), '</select>\n    <button class="btn sm" data-a="mTodos">').concat(sel.size && sel.size === todos.length ? "DESMARCAR" : "MARCAR TODOS", '</button>\n    <button class="btn sm pk" data-a="mApagarSel" ').concat(sel.size ? "" : "disabled", ">APAGAR ").concat(sel.size || "", ' MARCADO(S)</button>\n    <button class="btn sm gh pk" data-a="mApagarTudo">LIMPAR MURAL INTEIRO</button></div></div>\n    <div class="mlist">').concat(todos.map((d) => {
+      const a = pessoa(d.de) || {}, b = d.para && pessoa(d.para), e = d.estacaoId && estacao(d.estacaoId);
+      return '<label class="mrow '.concat(sel.has(d.id) ? "on" : "", '"><input type="checkbox" data-ch="msel" value="').concat(esc(d.id), '" ').concat(sel.has(d.id) ? "checked" : "", ">").concat(av2(a, 30), "<span><b>").concat(esc(a.nome || "?"), '</b> <span class="chip ').concat((d.tipo || "desafio") === "desafio" ? "pk" : "", '">').concat(TIPO[d.tipo || "desafio"], '</span> <small class="mut">').concat(ha2(d.ts), "</small><br>").concat(b ? "\u2192 " + esc(b.nome) + " " : "").concat(e ? "\xB7 " + esc(e.nomeJogo) + " " : "").concat(d.msg ? "<i>\u201C".concat(esc(d.msg), "\u201D</i>") : "", '</span><button class="btn sm gh pk" type="button" data-a="apagarPost" data-id="').concat(esc(d.id), '">APAGAR</button></label>');
+    }).join("") || '<div class="vazio">Mural vazio.</div>', "</div></div></section>\n  <section><h2>FRASES DE LUTA (").concat(frases3.length, ')</h2><div class="mlist">').concat(frases3.map((p) => '<div class="mrow">'.concat(av2(p, 30), "<span><b>").concat(esc(p.nome), "</b><br><i>\u201C").concat(esc(p.frase), "\u201D</i> ").concat(reacoesHTML2("f:" + p.id, true), '</span><button class="btn sm gh pk" data-a="apagarFrase" data-id="').concat(esc(p.id), '">APAGAR FRASE</button></div>')).join("") || '<div class="vazio">Ningu\xE9m escreveu frase ainda.</div>', "</div></section>");
   };
   C.tokens = () => {
     const A2 = S.adm;
@@ -3094,6 +3132,42 @@ body.telao .tvb{opacity:.35}
     } catch (e) {
       toast2(e.message, "erro");
       atualizar(true);
+    }
+  };
+  A.mTodos = () => {
+    const tf = S.mtipo || "", ids = (S.e.desafios || []).filter((d) => !tf || (d.tipo || "desafio") === tf).map((d) => d.id);
+    S.msel = S.msel && S.msel.size === ids.length ? /* @__PURE__ */ new Set() : new Set(ids);
+    render2();
+  };
+  A.mApagarSel = async () => {
+    const ids = [...S.msel || []];
+    if (!ids.length) return;
+    if (!await confirmar2("Apagar ".concat(ids.length, " mensagem(ns) do mural?"), "APAGAR", true)) return;
+    try {
+      await fazer("apagarPosts", { ids }, "Apagado.");
+      S.msel = /* @__PURE__ */ new Set();
+      await atualizar();
+      render2();
+    } catch (x) {
+    }
+  };
+  A.mApagarTudo = async () => {
+    if (!await confirmar2("Apagar TODO o mural (desafios, provoca\xE7\xF5es e convites)?", "LIMPAR TUDO", true)) return;
+    try {
+      await fazer("apagarPosts", { tudo: true }, "Mural limpo.");
+      S.msel = /* @__PURE__ */ new Set();
+      await atualizar();
+      render2();
+    } catch (x) {
+    }
+  };
+  A.apagarFrase = async (b) => {
+    if (!await confirmar2("Apagar a frase de luta desta pessoa?", "APAGAR", true)) return;
+    try {
+      await fazer("apagarFrase", { id: b.dataset.id }, "Frase apagada.");
+      await atualizar();
+      render2();
+    } catch (x) {
     }
   };
   A.provocar = async () => {
@@ -3687,6 +3761,18 @@ body.telao .tvb{opacity:.35}
     if (el.dataset && el.dataset.ch === "agrupo") {
       S.agrupo = el.value;
       render2();
+    }
+    if (el.dataset && el.dataset.ch === "mtipo") {
+      S.mtipo = el.value;
+      S.msel = /* @__PURE__ */ new Set();
+      render2();
+    }
+    if (el.dataset && el.dataset.ch === "msel") {
+      S.msel = S.msel || /* @__PURE__ */ new Set();
+      el.checked ? S.msel.add(el.value) : S.msel.delete(el.value);
+      const y = scrollY;
+      render2();
+      scrollTo(0, y);
     }
     if (el.dataset && el.dataset.ch === "cvEst") preencherRodadas2();
     if (el.id === "selRod") {
