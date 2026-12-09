@@ -443,6 +443,11 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.rx{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.rx button{background:#111;border:2px solid #333;color:#fff;font-size:17px;line-height:1;padding:6px 9px;min-height:38px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.rx button b{font:400 11px var(--px);color:var(--g)}
+.rx button.on{border-color:var(--g);background:#0d1a06}
+.rx-l{font-size:clamp(12px,1.6vh,16px);color:#fff;letter-spacing:.04em}
 .post{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:start;background:#000;border:2px solid #262626;border-left-width:6px;padding:10px}
 .post.desafio{border-left-color:var(--p)}.post.provocacao{border-left-color:var(--g)}.post.convite{border-left-color:#fff}
 .post .ph{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.post .ph time{color:var(--mu);font-size:12px}
@@ -852,7 +857,7 @@ V.ranking = () => {
   const pod = top3.length ? `<div class="pod">${ordem.map(r => {
     if (!r) return '<div></div>';
     const k = r === top3[0] ? 1 : r === top3[1] ? 2 : 3, p = pessoa(r.pessoaId) || {};
-    return `<div class="pd p${k}">${k === 1 ? ic('coroa', 40, 'crown') : ''}${av(p, k === 1 ? 76 : 58)}<div class="nm">${esc(r.nome)}</div>${p.frase ? `<div class="fr">“${esc(p.frase)}”</div>` : ''}<div class="pdl">${seta(r)}<span class="pt">${r.total}</span></div><div class="bs">${r.rank}</div></div>`;
+    return `<div class="pd p${k}">${k === 1 ? ic('coroa', 40, 'crown') : ''}${av(p, k === 1 ? 76 : 58)}<div class="nm">${esc(r.nome)}</div>${p.frase ? `<div class="fr">“${esc(p.frase)}”</div>${reacoesHTML('f:' + p.id, true)}` : ''}<div class="pdl">${seta(r)}<span class="pt">${r.total}</span></div><div class="bs">${r.rank}</div></div>`;
   }).join('')}</div>` : `<div class="vazio">O placar ainda está zerado. Que comecem os jogos!</div>`;
   const gt = S.e.grupoTotais.filter(g => grupo(g.grupoId)), mx = Math.max(1, ...gt.map(g => g.total));
   const filtro = N(S.rk);
@@ -941,6 +946,11 @@ V.perfil = () => {
   <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">${meusHTML()}</div></section>
   <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>${acessoHTML()}</div></section>`;
 };
+function reacoesHTML(alvo, somente) {
+  const a = (S.e.reacoes || {})[alvo] || {};
+  if (somente) { const t = GSCore.EMOJIS.filter(e => (a[e] || []).length).map(e => `${e}${a[e].length}`).join(' '); return t ? `<div class="rx-l">${t}</div>` : ''; }
+  return `<div class="rx">${GSCore.EMOJIS.map(e => { const l = a[e] || [], eu = S.jog && l.includes(S.jog); return `<button class="${eu ? 'on' : ''}" data-a="reagir" data-alvo="${esc(alvo)}" data-e="${e}" title="${esc(l.map(id => primeiro((pessoa(id) || {}).nome)).join(', '))}" aria-label="Reagir ${e}">${e}${l.length ? `<b>${l.length}</b>` : ''}</button>`; }).join('')}</div>`;
+}
 function muralHTML(lista, vazio) {
   if (!lista.length) return `<div class="vazio">${vazio}</div>`;
   const TIPO = { desafio: ['DESAFIO', 'pk'], provocacao: ['PROVOCAÇÃO', ''], convite: ['CONVITE', 'w'] };
@@ -950,7 +960,7 @@ function muralHTML(lista, vazio) {
     let corpo = '';
     if ((d.tipo || 'desafio') === 'desafio') corpo = `desafiou <b>${esc(b ? b.nome : '?')}</b>${e ? ` no <b>${esc(e.nomeJogo)}</b>` : ''}!`;
     else if (d.tipo === 'convite') corpo = `convidou ${b ? `<b>${esc(b.nome)}</b>` : 'a galera'} para jogar${e ? ` <b>${esc(e.nomeJogo)}</b>` : ''}${d.rodada ? ` · partida ${d.rodada}` : ''}.`;
-    return `<div class="post ${d.tipo || 'desafio'}">${av(a, 40)}<div class="pb"><div class="ph"><b>${esc(a.nome)}</b><span class="chip ${t[1]}">${t[0]}</span><time>${ha(d.ts)}</time></div>${corpo ? `<p>${corpo}</p>` : ''}${d.msg ? `<p class="pm">“${esc(d.msg)}”</p>` : ''}</div>${pode ? `<button class="btn sm gh pk" data-a="apagarPost" data-id="${esc(d.id)}" aria-label="Apagar">APAGAR</button>` : ''}</div>`;
+    return `<div class="post ${d.tipo || 'desafio'}">${av(a, 40)}<div class="pb"><div class="ph"><b>${esc(a.nome)}</b><span class="chip ${t[1]}">${t[0]}</span><time>${ha(d.ts)}</time></div>${corpo ? `<p>${corpo}</p>` : ''}${d.msg ? `<p class="pm">“${esc(d.msg)}”</p>` : ''}${reacoesHTML('m:' + d.id)}</div>${pode ? `<button class="btn sm gh pk" data-a="apagarPost" data-id="${esc(d.id)}" aria-label="Apagar">APAGAR</button>` : ''}</div>`;
   }).join('')}</div>`;
 }
 V.alunos = () => {
@@ -969,7 +979,7 @@ V.alunos = () => {
   <div class="fg" style="margin-bottom:14px"><input data-in="abusca" placeholder="Buscar nome" value="${esc(S.abusca || '')}"><select data-ch="agrupo"><option value="">Todos os grupos</option>${S.e.grupos.map(g => `<option value="${esc(g.id)}" ${g.id === gf ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}</select></div>
   <div class="grid g3" id="alist">${lista.slice(0, 120).map(p => { const r = rk[p.id], g = grupo(p.grupoId), js = (jogou[p.id] || []).map(nomesJogo).filter(Boolean); return `<article class="al cx ${p.id === S.jog ? 'pk' : ''}"><div class="in">
     <div class="pl">${av(p, 52)}<div><b class="aln">${esc(p.nome)}</b><div class="mut sm">${esc(g ? g.nome : 'Sem grupo')}</div></div><b class="px alp">${r ? r.total : 0}</b></div>
-    ${p.frase ? `<p class="fr" style="font-size:15px;margin:10px 0 6px">“${esc(p.frase)}”</p>` : '<p class="mut sm" style="margin:10px 0 6px">Ainda sem frase de luta.</p>'}
+    ${p.frase ? `<p class="fr" style="font-size:15px;margin:10px 0 6px">“${esc(p.frase)}”</p>${reacoesHTML('f:' + p.id)}` : '<p class="mut sm" style="margin:10px 0 6px">Ainda sem frase de luta.</p>'}
     <div class="row" style="gap:4px;margin-bottom:10px">${js.length ? js.map(e => `<span title="${esc(e.nomeJogo)}">${ic(e.icone, 22)}</span>`).join('') + `<small class="mut">${js.length} jogo(s)</small>` : '<small class="mut">Ainda não pontuou em nenhum jogo.</small>'}</div>
     ${S.jog && p.id !== S.jog ? `<div class="row" style="gap:8px"><button class="btn sm" data-a="convidar" data-id="${esc(p.id)}">CONVIDAR</button><button class="btn sm pk" data-a="desafio" data-id="${esc(p.id)}">${ic('espadas', 14)} DESAFIAR</button></div>` : ''}
   </div></article>`; }).join('')}</div>${S.jog ? '' : '<p class="aviso" style="margin-top:16px">Entre com seu nome para convidar ou desafiar alguém.</p>'}`;
@@ -1477,6 +1487,17 @@ function preencherRodadas(sel) {
   const e = estacao($('#cvEst').value), el = $('#cvRod'); if (!e || !el) return;
   el.innerHTML = rodadasAbertas(e).map(x => `<option value="${x.r}" ${x.vagas ? '' : 'disabled'} ${x.r === sel ? 'selected' : ''}>Partida ${x.r} · ~${hhmm(x.hora)} · ${x.vagas ? x.vagas + ' vaga(s)' : 'lotada'}</option>`).join('');
 }
+A.reagir = async b => {
+  if (!S.jog) return toast('Entre com seu nome para reagir.', 'erro');
+  const alvo = b.dataset.alvo, em = b.dataset.e;
+  // resposta imediata na tela; o servidor confirma em seguida
+  const r = S.e.reacoes = S.e.reacoes || {}, a = r[alvo] = r[alvo] || {}, l = a[em] = a[em] || [];
+  const i = l.indexOf(S.jog); if (i >= 0) l.splice(i, 1); else l.push(S.jog);
+  SOM.liga(); SOM.clique();
+  $$(`[data-a="reagir"][data-alvo="${alvo}"]`).forEach(x => x.closest('.rx').outerHTML = reacoesHTML(alvo));
+  try { const novo = await apiInsistente('reagir', { alvo, emoji: em, pessoaId: S.jog, chave: chaveAparelho() }); r[alvo] = novo; }
+  catch (e) { toast(e.message, 'erro'); atualizar(true); }
+};
 A.provocar = async () => {
   const el = $('#provoc'), msg = el ? el.value.trim() : ''; if (msg.length < 2) return toast('Escreva sua provocação.', 'erro');
   try { await fazer('postar', { de: S.jog, tipo: 'provocacao', msg, chave: chaveAparelho() }, 'Provocação enviada!'); el.value = ''; await atualizar(); render(); } catch (x) { }

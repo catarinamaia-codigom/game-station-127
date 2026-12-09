@@ -443,6 +443,11 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.rx{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.rx button{background:#111;border:2px solid #333;color:#fff;font-size:17px;line-height:1;padding:6px 9px;min-height:38px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.rx button b{font:400 11px var(--px);color:var(--g)}
+.rx button.on{border-color:var(--g);background:#0d1a06}
+.rx-l{font-size:clamp(12px,1.6vh,16px);color:#fff;letter-spacing:.04em}
 .post{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:start;background:#000;border:2px solid #262626;border-left-width:6px;padding:10px}
 .post.desafio{border-left-color:var(--p)}.post.provocacao{border-left-color:var(--g)}.post.convite{border-left-color:#fff}
 .post .ph{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.post .ph time{color:var(--mu);font-size:12px}
@@ -926,6 +931,7 @@ body.telao .tvb{opacity:.35}
       partidasFeitas: contagem,
       ranking,
       jaJogaram: jaJogaram(pontos),
+      reacoes: repo.getConfig().reacoes || {},
       desafios: (repo.getConfig().desafios || []).filter(function(x) {
         return agora - num(x.ts) < 12 * 36e5;
       }).slice(-60),
@@ -975,6 +981,13 @@ body.telao .tvb{opacity:.35}
     } else if (d.avatar !== void 0) {
       if (!/^f:[a-z0-9]{2,20}$/.test(String(d.avatar))) erro("Figurinha inv\xE1lida.");
       patch.avatar = d.avatar;
+    }
+    if (patch.frase !== void 0 && patch.frase !== (p.frase || "")) {
+      var cr = repo.getConfig();
+      if (cr.reacoes && cr.reacoes["f:" + p.id]) {
+        delete cr.reacoes["f:" + p.id];
+        repo.setConfig(cr);
+      }
     }
     repo.update("Pessoas", p.id, patch);
     return { avatar: patch.avatar || p.avatar, frase: patch.frase !== void 0 ? patch.frase : p.frase, grupoId: patch.grupoId || p.grupoId };
@@ -1120,6 +1133,30 @@ body.telao .tvb{opacity:.35}
     repo.setConfig(c);
     return post;
   };
+  var EMOJIS = ["\u{1F525}", "\u{1F602}", "\u{1F44F}", "\u{1F631}"];
+  A.reagir = function(repo, d) {
+    var ps = repo.all("Pessoas"), eu = ps.filter(function(x) {
+      return x.id === d.pessoaId;
+    })[0];
+    if (!eu) erro("Entre com seu nome para reagir.");
+    var chave = String(d.chave || "");
+    if (eu.chave && eu.chave !== chave) erro("Este jogador est\xE1 ligado a outro aparelho.");
+    if (EMOJIS.indexOf(d.emoji) < 0) erro("Rea\xE7\xE3o inv\xE1lida.");
+    var alvo = String(d.alvo || "");
+    if (!/^[fm]:[A-Za-z0-9]+$/.test(alvo)) erro("Alvo inv\xE1lido.");
+    var c = repo.getConfig(), r = c.reacoes || {}, a = r[alvo] || {}, l = a[d.emoji] || [];
+    var i = l.indexOf(eu.id);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(eu.id);
+    if (l.length) a[d.emoji] = l;
+    else delete a[d.emoji];
+    if (Object.keys(a).length) r[alvo] = a;
+    else delete r[alvo];
+    c.reacoes = r;
+    if (!eu.chave && chave.length >= 12) repo.update("Pessoas", eu.id, { chave });
+    repo.setConfig(c);
+    return a;
+  };
   A.apagarPost = function(repo, d, s) {
     var c = repo.getConfig(), lista = c.desafios || [], post = lista.filter(function(x) {
       return x.id === d.id;
@@ -1135,6 +1172,7 @@ body.telao .tvb{opacity:.35}
     c.desafios = lista.filter(function(x) {
       return x.id !== d.id;
     });
+    if (c.reacoes) delete c.reacoes["m:" + d.id];
     repo.setConfig(c);
     return true;
   };
@@ -1321,7 +1359,9 @@ body.telao .tvb{opacity:.35}
     novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
     novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
     var bruto = repo.getConfig();
-    if (bruto.desafios) novo.desafios = bruto.desafios;
+    Object.keys(bruto).forEach(function(k) {
+      if (!(k in CONFIG_PADRAO)) novo[k] = bruto[k];
+    });
     repo.setConfig(novo);
     return novo;
   };
@@ -1538,6 +1578,7 @@ body.telao .tvb{opacity:.35}
     repo.setConfig(cz);
     return true;
   };
+  var EMOJIS_ = EMOJIS;
   var LEITURA = { estado: 1, minhaSessao: 1, adminDados: 1, meusPontos: 1, fotos: 1 };
   var RANKING = { partidaComputar: 1, anularPonto: 1, anularPartida: 1, ajustarPontos: 1, zerarEvento: 1, salvarPessoa: 1, importarPessoas: 1, removerPessoa: 1, salvarGrupo: 1 };
   function executar(repo, acao, dados, sessao) {
@@ -1577,6 +1618,7 @@ body.telao .tvb{opacity:.35}
   }
   var TURMA = "Adham Adiel Cristovao Silva|Alexandre Eugenio Vela|Aline Maria Pereira Martins|Ana Catarina Tavora Maia Santos|Ana Catharina Correia Cavalcante|Arthur Oliveira Rocha|Beatriz Cristina Toledo de Brito|Beatriz Marques de Oliveira Moura|Beatriz Mendes Almeida do Nascimento|Brenda Emanuelly Silva Santos|Byanca Silva de Oliveira|Caio Jose da Silva|Carlos Francisco Santos Junior|Carolaine Larissa Lira da Silva|Clarice Lemos Afonso|Davi Gastaldello Coutinho Mendes|Debora de Oliveira Neves|Eduarda Rodrigues Santos|Erick Mendonca dos Santos|Fernanda Martins Maciel|Filipe de Queiroz Alcantara|Francisco Pinheiro Feitoza Neto|Gabriel William Nascimento de Souza Ferreira|Gabriella Barretto Albanez Bastos|Glauco Lucena dos Anjos|Guilherme Vasconcelos da Silveira|Gustavo Guimaraes Lima Filho|Henrique Camilo da Hora|Hugo Gabriel dos Santos Dantas|Jhonatan Silveira Martins|Joao Vicente Simoes Saraiva Camara|Jose Emidio Marciel Ferreira Marques|Juan Felipe Camelo Ferreira|Julia Francisca Chaves Rodrigues|Julia Pereira Ferreira da Silva|Kleber Jose de Paiva Filho|Larissa Accioly Rego Noronha Nobre|Larissa Bruna de Sales Pereira|Larissa Duarte Santiago|Larissa Helaine Alves de Arruda|Leticia Calado Oliveira|Leticia Maria Bezerra Andrade|Leticia Santos de Castro|Leticia Suarez de Queiroz|Luana Aparecida de Lavor Matos|Luanna Ferreira Cavalcante|Luca Zoby Tancredi|Lucas Cavalcanti Rocha|Maira Maia Evangelista|Malu Muniz Nunes Marques|Marcos Vinicius Carvalho de Almeida|Maria Fernanda Viana Zoby do Prado|Maria Leticia Moura de Araujo|Maria Luisa Vieira Beltrao|Maria Luiza Altiva do Nascimento|Mariana Montenegro Torres Amorim Costa|Mariana Oliveira Santos do Nascimento|Marina Pontes Cicco do Nascimento|Matheus Teodozio Matos de Araujo|Miriam Roberta Mendonca Martins|Moises Silva Andrade|Monallisa Oliveira de Albuquerque|Pedro Henrique Alves de Sousa|Pietra Lucena Gomes Albuquerque|Rafael Barros Arraes de Alencar Noroes|Rafael Sampaio Lemos|Rebeka Araujo Rodrigues|Renan de Melo Andrade|Sofia Leal Pereira|Sophia Bagetti Lima de Oliveira Souza|Thiago Caires Cambui Silva|Tiago Arteiro Negraes|Victor Manoel de Melo Silva|Vinicius Barbosa Morais de Amorim|Vitor Diniz Carvalho|Yves Passos Reboucas".split("|");
   return {
+    EMOJIS,
     TURMA,
     proxRodada,
     soPrimeiraVez,
@@ -2176,6 +2218,16 @@ body.telao .tvb{opacity:.35}
       const r = rk[m.id];
       return '<div class="'.concat(m.id === p.id ? "me" : "", '">').concat(av2(m, 30), '<span><b style="font-family:var(--tx);font-weight:800;color:#fff">').concat(esc(m.nome), "</b>").concat(m.frase ? '<br><small class="mut">\u201C'.concat(esc(m.frase), "\u201D</small>") : "", "</span><b>").concat(r ? r.total : 0, "</b></div>");
     }).join(""), "</div>") : '<p class="mut">Escolha seu grupo acima.</p>', "</div></section>");
+  }, reacoesHTML2 = function(alvo, somente) {
+    const a = (S.e.reacoes || {})[alvo] || {};
+    if (somente) {
+      const t = GSCore.EMOJIS.filter((e) => (a[e] || []).length).map((e) => "".concat(e).concat(a[e].length)).join(" ");
+      return t ? '<div class="rx-l">'.concat(t, "</div>") : "";
+    }
+    return '<div class="rx">'.concat(GSCore.EMOJIS.map((e) => {
+      const l = a[e] || [], eu = S.jog && l.includes(S.jog);
+      return '<button class="'.concat(eu ? "on" : "", '" data-a="reagir" data-alvo="').concat(esc(alvo), '" data-e="').concat(e, '" title="').concat(esc(l.map((id) => primeiro2((pessoa(id) || {}).nome)).join(", ")), '" aria-label="Reagir ').concat(e, '">').concat(e).concat(l.length ? "<b>".concat(l.length, "</b>") : "", "</button>");
+    }).join(""), "</div>");
   }, muralHTML2 = function(lista, vazio) {
     if (!lista.length) return '<div class="vazio">'.concat(vazio, "</div>");
     const TIPO = { desafio: ["DESAFIO", "pk"], provocacao: ["PROVOCA\xC7\xC3O", ""], convite: ["CONVITE", "w"] };
@@ -2185,7 +2237,7 @@ body.telao .tvb{opacity:.35}
       let corpo = "";
       if ((d.tipo || "desafio") === "desafio") corpo = "desafiou <b>".concat(esc(b ? b.nome : "?"), "</b>").concat(e ? " no <b>".concat(esc(e.nomeJogo), "</b>") : "", "!");
       else if (d.tipo === "convite") corpo = "convidou ".concat(b ? "<b>".concat(esc(b.nome), "</b>") : "a galera", " para jogar").concat(e ? " <b>".concat(esc(e.nomeJogo), "</b>") : "").concat(d.rodada ? " \xB7 partida ".concat(d.rodada) : "", ".");
-      return '<div class="post '.concat(d.tipo || "desafio", '">').concat(av2(a, 40), '<div class="pb"><div class="ph"><b>').concat(esc(a.nome), '</b><span class="chip ').concat(t[1], '">').concat(t[0], "</span><time>").concat(ha2(d.ts), "</time></div>").concat(corpo ? "<p>".concat(corpo, "</p>") : "").concat(d.msg ? '<p class="pm">\u201C'.concat(esc(d.msg), "\u201D</p>") : "", "</div>").concat(pode ? '<button class="btn sm gh pk" data-a="apagarPost" data-id="'.concat(esc(d.id), '" aria-label="Apagar">APAGAR</button>') : "", "</div>");
+      return '<div class="post '.concat(d.tipo || "desafio", '">').concat(av2(a, 40), '<div class="pb"><div class="ph"><b>').concat(esc(a.nome), '</b><span class="chip ').concat(t[1], '">').concat(t[0], "</span><time>").concat(ha2(d.ts), "</time></div>").concat(corpo ? "<p>".concat(corpo, "</p>") : "").concat(d.msg ? '<p class="pm">\u201C'.concat(esc(d.msg), "\u201D</p>") : "").concat(reacoesHTML2("m:" + d.id), "</div>").concat(pode ? '<button class="btn sm gh pk" data-a="apagarPost" data-id="'.concat(esc(d.id), '" aria-label="Apagar">APAGAR</button>') : "", "</div>");
     }).join(""), "</div>");
   }, estAtual2 = function() {
     if (S.ses && S.ses.estacaoId && estacao(S.ses.estacaoId)) return estacao(S.ses.estacaoId);
@@ -2475,7 +2527,7 @@ body.telao .tvb{opacity:.35}
     if (!silencioso) toast2("Sess\xE3o encerrada.");
     ir2(S.jog ? "inicio" : "login");
   };
-  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, partidasCard = partidasCard2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, muralHTML = muralHTML2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, rodNomes = rodNomes2, optEst = optEst2, escolherPessoaHTML = escolherPessoaHTML2, preencherRodadas = preencherRodadas2, checarDesafios = checarDesafios2, sairSessao = sairSessao2;
+  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, partidasCard = partidasCard2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, reacoesHTML = reacoesHTML2, muralHTML = muralHTML2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, rodNomes = rodNomes2, optEst = optEst2, escolherPessoaHTML = escolherPessoaHTML2, preencherRodadas = preencherRodadas2, checarDesafios = checarDesafios2, sairSessao = sairSessao2;
   "use strict";
   const ICONS = { "celula": [".....pppppp", "...ppggggggpp", "..ppggggggggpp", ".ppgggggggggPPp", ".pggwgggggggggp", ".pggggggpppgggp", "ppgggggpppppggpp", "ppgggggppwppggpp", ".pggGGgpppppggp", ".pggggggpppgggp", ".ppggwgggggggpp", "..ppggggggggpp", "...ppggggggpp", ".....pppppp"], "tecido": ["ppggpppggpppggpp", "pggggpggggpggggp", "gggggggggggggggg", "gggpggggpggggpgg", "pggggpggggpggggp", "ppggpppggpppggpp", "ggpppggpppggpggp", "gggpggggpggggggg", "gggggggggggggggg", "gpggggpgggggggpg", "gggpggggpggggggg", "ggpppggpppggpggp", "pppppppppppppppp", "pppppppppppppppp"], "femur": ["..www", ".wwwww", ".wwgwww", ".wwwwwww", ".wwwwwwww", "..w.wwwww", ".....wwwww", "......wwwww", ".......wwwww", ".......wwwwwwww", "........wwwwwww", ".........wwwwww", "..........wwwpw", "...........wwww"], "coracao": [".........gggg", ".....gggg...g", "....g..gg...g", "...gpppgg...g", "...ppppggpppp", "..pppPPppppppp", "..ppPPPPpppppp", "..pppPPppppppp", "..pppppppppppp", "...ppwpppppppp", "...pppppppppp", "....pppppppp", ".....pppppp", "......pppp", ".......pp"], "molecula": ["..gggg.....gg", "..gwgg....gggg", "..gggg....gggg", "..gggg.....ggw", "......ppppw..w", "......pwpp...w", "......pppp...pp", "......pppp..pppp", "........w...pppp", ".......ww....pp", "......wwww", "......wwww", ".......ww"], "mitocondria": ["......ppppppp", "....pppgggggppp", "...ppggggggpgpp", "..ppgggpgggpgpp", ".ppggggpgpgpgpp", ".pgpgpgpgpgpgpp", ".pgpgpgpgpggpp", ".pgpgpgggpgpp", ".pppgpgggppp", "...ppppppp"], "atomo": ["....g......g", "...gggg..gggg", "...gggggggggw", "...gg..gg..gg", "...g..gggg..g", "..gggggggggggg", "gggggg.pp.gggggg", "gg..ggppppgg..gg", "gw..ggppppgg..gg", "gggggg.pp.gggggg", "..gggggggggggg", "...g..gggg..g", "...gg..gg..gg", "...gggggggggw", "...gggg..gggg", "....g......g"], "pulmoes": [".......gg", ".......gg", ".......gg", ".......gg", "...ppp.gg.ppp", "..pppppggppppp", ".ppppppggpppppp", ".pppppgppgppppp", ".ppppgppppgpppp", ".pppGppppppGppp", ".pppGppppppGppp", ".ppGppppppppGpp", ".ppGppppppppGpp", "..ppppp..ppppp", "...ppp....ppp"], "dna": [".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp", "..ggwwwwwwwwwpp", "....gg.....pp", ".......ggp", ".....ppwwwgg", "...pp.......gg", "..pp.........gg", "...ppwwwwwwwgg", ".....pp...gg", ".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp"], "cromossomo": ["..ppp......ggg", "..pppp....gggg", "..ppppp..ggggg", "...pppp..gggg", "...pppppggggg", "....ppppgggg", "....pppggggg", ".....pwwwwg", ".....pwwwwg", "....pppggggg", "....ppppgggg", "...pppppggggg", "...pppp..gggg", "..ppppp..ggggg", "..pppp....gggg", "..ppp......ggg"], "bacteria": [".....ppppppp...g", "...ppppggggpp.g", "..ppggggggggpg", ".ppgggggpgggp.g", ".pgggpggggwpp..g", ".pggggggggpp", ".ppggggpppp", ".pppppppp", "p"], "torax": [".......gg", ".....wwgwww", "...ww..gg..ww", "www....gg....ww", "......wgww", "..wwww.gg.wwww", ".ww....gg....ww", ".....wwgwww", "...www.gg.www", ".www...gg...www", "......wgww", "...www.gg.www", "..w....gg....w", ".......gg"], "ecg": [".pp.....g", ".pppp...g", "...p....g", "........g", ".......gg", ".....g.gg....g", "....gggggg..ggg", "ggggg.gg.gggg.gg", ".........gg", ".........gg", ".........g", ".........g", ".........g"], "alien": ["...p.........p", "....g.......g", "....g.......g", ".....ggggggg", "...gggggggggg", "..gggggggggggg", "..ggkggggggkgg", "..gkkwkggkwkkg", ".ggkkkkggkkkkgg", "..gggkggggkggg", "..gggggggggggg", "..gggggggggggg", "...ggggGGgggg", ".....gggggg"], "capelo": ["......wwww", "....wwwwwwww", "..wwwwwwppwwww", "..wwwwwwwppppw", "....wwwwwwwwpp", "....PPPPPPPP.p", "....wwwwwwww.p", "....wwwwwwww.p", "....wwwwwwww.p", "............ppp", "............ppp"], "joystick": [".......pp", "......pppp", ".....ppwppp", ".....pwwppp", ".....pppppp", ".....pppppp", ".......gg", ".......gg", ".......gg", "....gggggggg", ".gggggggggggggg", ".gkkkkkkkkkkkkg", ".gkggkkggkkggkg", ".gkggkkggkkggkg", ".gkkkkkkkkkkkkg", ".gggggggggggggg"], "coroa": ["..p....pp....p", "..gg...gg...gg", "..gg...gg...gg", "..gg.gggggg.gg", "..gggggggggggg", "..gg.g.gg.g.gg", "..gggggggggggg", "..gggggggggggg", "..ggppgwwgppgg", "..gggggggggggg", "..gggggggggggg", "..GGGGGGGGGGGG"], "foguete": [".......ww", "......wwww", "......wwww", ".....wwwwww", ".....wwppww", ".....wwppww", ".....wwwwww", ".....wwwwww", ".....wwwwww", "...pppwwwwppp", "...pppwwwwppp", "...pppwwwwppp", "...pppGGGGppp", "......gggg", "......pggp", ".......gg"], "espadas": [".w............w", "..w..........w", "...w........w", "....w......w", ".....w....w", "......w..w", ".......ww", ".......ww", "......g..w...g", ".....g....w.g", "....p......p", "...p......g.p", "..p......g...p"], "estrela": [".......gg", ".......gg", "......gggg", ".gggggggggggggg", "..gggggggggggg", "...gggggggggg", ".....gggggg", ".....gggggg", "....gggggggg", "....ggg..ggg", "....gg....gg"], "trofeu": ["....ggggggggg", ".gggggggggggggg", ".g..ggwwgggg..g", ".g..ggwwgggg..g", ".gggggwwggggggg", "....ggggggggg", "....gggggggg", ".....gggggg", ".......gg", ".......gg", ".......gg", "....GggggggG", "....GGGGGGGG", "....GGGGGGGG"], "coracaozinho": [".pp...pp", "pppp.pppp", "ppppppppp", "ppppppppp", ".ppppppp", "..ppppp", "...ppp", "....p"] };
   ICONS.seta = ["...g...", "..ggg..", ".ggggg.", "ggggggg", "..ggg..", "..ggg.."];
@@ -2714,7 +2766,7 @@ body.telao .tvb{opacity:.35}
     const pod = top3.length ? '<div class="pod">'.concat(ordem.map((r) => {
       if (!r) return "<div></div>";
       const k = r === top3[0] ? 1 : r === top3[1] ? 2 : 3, p = pessoa(r.pessoaId) || {};
-      return '<div class="pd p'.concat(k, '">').concat(k === 1 ? ic2("coroa", 40, "crown") : "").concat(av2(p, k === 1 ? 76 : 58), '<div class="nm">').concat(esc(r.nome), "</div>").concat(p.frase ? '<div class="fr">\u201C'.concat(esc(p.frase), "\u201D</div>") : "", '<div class="pdl">').concat(seta2(r), '<span class="pt">').concat(r.total, '</span></div><div class="bs">').concat(r.rank, "</div></div>");
+      return '<div class="pd p'.concat(k, '">').concat(k === 1 ? ic2("coroa", 40, "crown") : "").concat(av2(p, k === 1 ? 76 : 58), '<div class="nm">').concat(esc(r.nome), "</div>").concat(p.frase ? '<div class="fr">\u201C'.concat(esc(p.frase), "\u201D</div>").concat(reacoesHTML2("f:" + p.id, true)) : "", '<div class="pdl">').concat(seta2(r), '<span class="pt">').concat(r.total, '</span></div><div class="bs">').concat(r.rank, "</div></div>");
     }).join(""), "</div>") : '<div class="vazio">O placar ainda est\xE1 zerado. Que comecem os jogos!</div>';
     const gt = S.e.grupoTotais.filter((g) => grupo(g.grupoId)), mx = Math.max(1, ...gt.map((g) => g.total));
     const filtro = N(S.rk);
@@ -2746,7 +2798,7 @@ body.telao .tvb{opacity:.35}
     const mural = (S.e.desafios || []).slice().reverse().slice(0, 40);
     return '<section class="cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL DO ARCADE</h2><span class="mut sm">desafios, provoca\xE7\xF5es e convites</span></div>\n    '.concat(S.jog ? '<div class="row" style="gap:8px;margin:6px 0 14px"><input id="provoc" maxlength="120" placeholder="Solte sua provoca\xE7\xE3o (com bom humor!)" style="flex:1 1 220px"><button class="btn pk" data-a="provocar">ENVIAR</button><button class="btn sm" data-a="desafio">'.concat(ic2("espadas", 14), " DESAFIAR</button></div>") : '<p class="mut sm">Entre com seu nome para participar do mural.</p>', '\n    <div class="mscroll">').concat(muralHTML2(mural, "Ningu\xE9m provocou ningu\xE9m\u2026 ainda."), '</div></div></section>\n  <div class="hrow"><h2>ALUNOS</h2><span class="mut sm">').concat(lista.length, ' pessoa(s)</span></div>\n  <p class="mut sm">Frases de luta, pontos e jogos que cada um j\xE1 pontuou. Convide algu\xE9m para jogar com voc\xEA ou lance um desafio!</p>\n  <div class="fg" style="margin-bottom:14px"><input data-in="abusca" placeholder="Buscar nome" value="').concat(esc(S.abusca || ""), '"><select data-ch="agrupo"><option value="">Todos os grupos</option>').concat(S.e.grupos.map((g) => '<option value="'.concat(esc(g.id), '" ').concat(g.id === gf ? "selected" : "", ">").concat(esc(g.nome), "</option>")).join(""), '</select></div>\n  <div class="grid g3" id="alist">').concat(lista.slice(0, 120).map((p) => {
       const r = rk[p.id], g = grupo(p.grupoId), js = (jogou[p.id] || []).map(nomesJogo).filter(Boolean);
-      return '<article class="al cx '.concat(p.id === S.jog ? "pk" : "", '"><div class="in">\n    <div class="pl">').concat(av2(p, 52), '<div><b class="aln">').concat(esc(p.nome), '</b><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), '</div></div><b class="px alp">').concat(r ? r.total : 0, "</b></div>\n    ").concat(p.frase ? '<p class="fr" style="font-size:15px;margin:10px 0 6px">\u201C'.concat(esc(p.frase), "\u201D</p>") : '<p class="mut sm" style="margin:10px 0 6px">Ainda sem frase de luta.</p>', '\n    <div class="row" style="gap:4px;margin-bottom:10px">').concat(js.length ? js.map((e) => '<span title="'.concat(esc(e.nomeJogo), '">').concat(ic2(e.icone, 22), "</span>")).join("") + '<small class="mut">'.concat(js.length, " jogo(s)</small>") : '<small class="mut">Ainda n\xE3o pontuou em nenhum jogo.</small>', "</div>\n    ").concat(S.jog && p.id !== S.jog ? '<div class="row" style="gap:8px"><button class="btn sm" data-a="convidar" data-id="'.concat(esc(p.id), '">CONVIDAR</button><button class="btn sm pk" data-a="desafio" data-id="').concat(esc(p.id), '">').concat(ic2("espadas", 14), " DESAFIAR</button></div>") : "", "\n  </div></article>");
+      return '<article class="al cx '.concat(p.id === S.jog ? "pk" : "", '"><div class="in">\n    <div class="pl">').concat(av2(p, 52), '<div><b class="aln">').concat(esc(p.nome), '</b><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), '</div></div><b class="px alp">').concat(r ? r.total : 0, "</b></div>\n    ").concat(p.frase ? '<p class="fr" style="font-size:15px;margin:10px 0 6px">\u201C'.concat(esc(p.frase), "\u201D</p>").concat(reacoesHTML2("f:" + p.id)) : '<p class="mut sm" style="margin:10px 0 6px">Ainda sem frase de luta.</p>', '\n    <div class="row" style="gap:4px;margin-bottom:10px">').concat(js.length ? js.map((e) => '<span title="'.concat(esc(e.nomeJogo), '">').concat(ic2(e.icone, 22), "</span>")).join("") + '<small class="mut">'.concat(js.length, " jogo(s)</small>") : '<small class="mut">Ainda n\xE3o pontuou em nenhum jogo.</small>', "</div>\n    ").concat(S.jog && p.id !== S.jog ? '<div class="row" style="gap:8px"><button class="btn sm" data-a="convidar" data-id="'.concat(esc(p.id), '">CONVIDAR</button><button class="btn sm pk" data-a="desafio" data-id="').concat(esc(p.id), '">').concat(ic2("espadas", 14), " DESAFIAR</button></div>") : "", "\n  </div></article>");
     }).join(""), "</div>").concat(S.jog ? "" : '<p class="aviso" style="margin-top:16px">Entre com seu nome para convidar ou desafiar algu\xE9m.</p>');
   };
   V.regras = () => {
@@ -3025,6 +3077,24 @@ body.telao .tvb{opacity:.35}
     const minha = S.e.fila.find((f) => f.pessoaId === S.jog && f.status === "aguardando");
     modal2('<h2>CONVIDAR PARA JOGAR</h2><div class="grid" style="gap:10px"><label class="f">Quem voc\xEA convida</label>'.concat(escolherPessoaHTML2(b.dataset.id), '\n    <label class="f">Para qual jogo<select id="cvEst" data-ch="cvEst">').concat(optEst2(minha && minha.estacaoId), '</select></label>\n    <label class="f">Partida<select id="cvRod"></select></label>\n    <div class="row"><button class="btn" data-a="enviarConvite">ENVIAR PELO WHATSAPP</button><button class="btn gh" data-a="fecharModal">VOLTAR</button></div>\n    <p class="mut sm" style="margin:0">Abre o WhatsApp com a mensagem pronta e o link do app.</p></div>'));
     preencherRodadas2(minha && minha.rodada);
+  };
+  A.reagir = async (b) => {
+    if (!S.jog) return toast2("Entre com seu nome para reagir.", "erro");
+    const alvo = b.dataset.alvo, em = b.dataset.e;
+    const r = S.e.reacoes = S.e.reacoes || {}, a = r[alvo] = r[alvo] || {}, l = a[em] = a[em] || [];
+    const i = l.indexOf(S.jog);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(S.jog);
+    SOM.liga();
+    SOM.clique();
+    $$('[data-a="reagir"][data-alvo="'.concat(alvo, '"]')).forEach((x) => x.closest(".rx").outerHTML = reacoesHTML2(alvo));
+    try {
+      const novo = await apiInsistente("reagir", { alvo, emoji: em, pessoaId: S.jog, chave: chaveAparelho2() });
+      r[alvo] = novo;
+    } catch (e) {
+      toast2(e.message, "erro");
+      atualizar(true);
+    }
   };
   A.provocar = async () => {
     const el = $("#provoc"), msg = el ? el.value.trim() : "";

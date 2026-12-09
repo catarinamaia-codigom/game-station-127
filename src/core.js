@@ -367,6 +367,7 @@ var GSCore = (function () {
       partidasFeitas: contagem,
       ranking: ranking,
       jaJogaram: jaJogaram(pontos),
+      reacoes: repo.getConfig().reacoes || {},
       desafios: (repo.getConfig().desafios || []).filter(function (x) { return agora - num(x.ts) < 12 * 3600000; }).slice(-60),
       grupoTotais: Object.keys(grupoTot).map(function (k) { return grupoTot[k]; }).sort(function (a, b) { return b.total - a.total; }),
       recentes: recentes
@@ -406,6 +407,7 @@ var GSCore = (function () {
       if (!/^f:[a-z0-9]{2,20}$/.test(String(d.avatar))) erro('Figurinha inválida.');
       patch.avatar = d.avatar;
     }
+    if (patch.frase !== undefined && patch.frase !== (p.frase || '')) { var cr = repo.getConfig(); if (cr.reacoes && cr.reacoes['f:' + p.id]) { delete cr.reacoes['f:' + p.id]; repo.setConfig(cr); } }
     repo.update('Pessoas', p.id, patch);
     return { avatar: patch.avatar || p.avatar, frase: patch.frase !== undefined ? patch.frase : p.frase, grupoId: patch.grupoId || p.grupoId };
   };
@@ -524,6 +526,25 @@ var GSCore = (function () {
     repo.setConfig(c);
     return post;
   };
+  var EMOJIS = ['🔥', '😂', '👏', '😱'];
+  A.reagir = function (repo, d) {
+    var ps = repo.all('Pessoas'), eu = ps.filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!eu) erro('Entre com seu nome para reagir.');
+    var chave = String(d.chave || '');
+    if (eu.chave && eu.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
+    if (EMOJIS.indexOf(d.emoji) < 0) erro('Reação inválida.');
+    var alvo = String(d.alvo || '');
+    if (!/^[fm]:[A-Za-z0-9]+$/.test(alvo)) erro('Alvo inválido.');
+    var c = repo.getConfig(), r = c.reacoes || {}, a = r[alvo] || {}, l = a[d.emoji] || [];
+    var i = l.indexOf(eu.id);
+    if (i >= 0) l.splice(i, 1); else l.push(eu.id);
+    if (l.length) a[d.emoji] = l; else delete a[d.emoji];
+    if (Object.keys(a).length) r[alvo] = a; else delete r[alvo];
+    c.reacoes = r;
+    if (!eu.chave && chave.length >= 12) repo.update('Pessoas', eu.id, { chave: chave });
+    repo.setConfig(c);
+    return a;
+  };
   A.apagarPost = function (repo, d, s) {
     var c = repo.getConfig(), lista = c.desafios || [], post = lista.filter(function (x) { return x.id === d.id; })[0];
     if (!post) return true;
@@ -533,6 +554,7 @@ var GSCore = (function () {
       if (!autor || d.pessoaId !== autor.id || !autor.chave || autor.chave !== String(d.chave || '')) erro('Só quem escreveu (ou a coordenação) pode apagar.');
     }
     c.desafios = lista.filter(function (x) { return x.id !== d.id; });
+    if (c.reacoes) delete c.reacoes['m:' + d.id];
     repo.setConfig(c);
     return true;
   };
@@ -690,7 +712,7 @@ var GSCore = (function () {
     novo.atualizacaoSeg = Math.max(15, Math.min(120, novo.atualizacaoSeg));
     novo.rankingSeg = Math.max(30, Math.min(60, novo.rankingSeg));
     novo.somIntervaloMin = Math.max(10, novo.somIntervaloMin);
-    var bruto = repo.getConfig(); if (bruto.desafios) novo.desafios = bruto.desafios;
+    var bruto = repo.getConfig(); Object.keys(bruto).forEach(function (k) { if (!(k in CONFIG_PADRAO)) novo[k] = bruto[k]; });
     repo.setConfig(novo);
     return novo;
   };
@@ -838,6 +860,7 @@ var GSCore = (function () {
     return true;
   };
 
+  var EMOJIS_ = EMOJIS;
   var LEITURA = { estado: 1, minhaSessao: 1, adminDados: 1, meusPontos: 1, fotos: 1 };
   var RANKING = { partidaComputar: 1, anularPonto: 1, anularPartida: 1, ajustarPontos: 1, zerarEvento: 1, salvarPessoa: 1, importarPessoas: 1, removerPessoa: 1, salvarGrupo: 1 };
 
@@ -867,7 +890,7 @@ var GSCore = (function () {
   var TURMA = 'Adham Adiel Cristovao Silva|Alexandre Eugenio Vela|Aline Maria Pereira Martins|Ana Catarina Tavora Maia Santos|Ana Catharina Correia Cavalcante|Arthur Oliveira Rocha|Beatriz Cristina Toledo de Brito|Beatriz Marques de Oliveira Moura|Beatriz Mendes Almeida do Nascimento|Brenda Emanuelly Silva Santos|Byanca Silva de Oliveira|Caio Jose da Silva|Carlos Francisco Santos Junior|Carolaine Larissa Lira da Silva|Clarice Lemos Afonso|Davi Gastaldello Coutinho Mendes|Debora de Oliveira Neves|Eduarda Rodrigues Santos|Erick Mendonca dos Santos|Fernanda Martins Maciel|Filipe de Queiroz Alcantara|Francisco Pinheiro Feitoza Neto|Gabriel William Nascimento de Souza Ferreira|Gabriella Barretto Albanez Bastos|Glauco Lucena dos Anjos|Guilherme Vasconcelos da Silveira|Gustavo Guimaraes Lima Filho|Henrique Camilo da Hora|Hugo Gabriel dos Santos Dantas|Jhonatan Silveira Martins|Joao Vicente Simoes Saraiva Camara|Jose Emidio Marciel Ferreira Marques|Juan Felipe Camelo Ferreira|Julia Francisca Chaves Rodrigues|Julia Pereira Ferreira da Silva|Kleber Jose de Paiva Filho|Larissa Accioly Rego Noronha Nobre|Larissa Bruna de Sales Pereira|Larissa Duarte Santiago|Larissa Helaine Alves de Arruda|Leticia Calado Oliveira|Leticia Maria Bezerra Andrade|Leticia Santos de Castro|Leticia Suarez de Queiroz|Luana Aparecida de Lavor Matos|Luanna Ferreira Cavalcante|Luca Zoby Tancredi|Lucas Cavalcanti Rocha|Maira Maia Evangelista|Malu Muniz Nunes Marques|Marcos Vinicius Carvalho de Almeida|Maria Fernanda Viana Zoby do Prado|Maria Leticia Moura de Araujo|Maria Luisa Vieira Beltrao|Maria Luiza Altiva do Nascimento|Mariana Montenegro Torres Amorim Costa|Mariana Oliveira Santos do Nascimento|Marina Pontes Cicco do Nascimento|Matheus Teodozio Matos de Araujo|Miriam Roberta Mendonca Martins|Moises Silva Andrade|Monallisa Oliveira de Albuquerque|Pedro Henrique Alves de Sousa|Pietra Lucena Gomes Albuquerque|Rafael Barros Arraes de Alencar Noroes|Rafael Sampaio Lemos|Rebeka Araujo Rodrigues|Renan de Melo Andrade|Sofia Leal Pereira|Sophia Bagetti Lima de Oliveira Souza|Thiago Caires Cambui Silva|Tiago Arteiro Negraes|Victor Manoel de Melo Silva|Vinicius Barbosa Morais de Amorim|Vitor Diniz Carvalho|Yves Passos Reboucas'.split('|');
 
   return {
-    TURMA: TURMA, proxRodada: proxRodada, soPrimeiraVez: soPrimeiraVez, temposReais: temposReais,
+    EMOJIS: EMOJIS, TURMA: TURMA, proxRodada: proxRodada, soPrimeiraVez: soPrimeiraVez, temposReais: temposReais,
     TABELAS: TABELAS, NUMERICAS: NUMERICAS, CONFIG_PADRAO: CONFIG_PADRAO, PARAMS_PADRAO: PARAMS_PADRAO, SISTEMAS: SISTEMAS,
     norm: norm, distribuir: distribuir, descreverPontuacao: descreverPontuacao, calcRanking: calcRanking,
     filaAtiva: filaAtiva, paramsDe: paramsDe, unidades: unidades, porPlacar: porPlacar,
