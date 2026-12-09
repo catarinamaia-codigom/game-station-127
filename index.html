@@ -675,8 +675,8 @@ var GSCore = (function () {
     if (t.papel === 'representante' && t.estacaoId && t.estacaoId !== estacaoId) erro('Este token só libera a estação vinculada a ele.');
   }
   function codigo(repo) {
-    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
-    for (var i = 0; i < 8; i++) { s += A.charAt(repo.rand(A.length)); if (i === 3) s += '-'; }
+    var s = '';
+    for (var i = 0; i < 4; i++) s += String(repo.rand(10));
     return s;
   }
 
@@ -842,6 +842,7 @@ var GSCore = (function () {
 
   A.ativarToken = function (repo, d) {
     var cod = String(d.token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cod) erro('Digite o token.');
     var t = repo.all('Tokens').filter(function (x) { return x.papel !== 'coordenacao' && String(x.token).replace(/[^A-Z0-9]/g, '') === cod; })[0];
     if (!t) erro('Token não encontrado.');
     if (t.status === 'revogado') erro('Este token foi revogado pela coordenação.');
@@ -1117,6 +1118,8 @@ var GSCore = (function () {
     var novos = [];
     var usados = {}; repo.all('Tokens').forEach(function (t) { usados[t.token] = 1; });
     for (var i = 0; i < qtd; i++) {
+      var livres = 10000 - Object.keys(usados).length;
+      if (livres < 50) erro('Acabaram os códigos de 4 dígitos disponíveis. Revogue tokens antigos.');
       var c; do { c = codigo(repo); } while (usados[c]); usados[c] = 1;
       novos.push({ id: 't' + repo.uid(), token: c, rotulo: String(d.rotulo || 'Representante').slice(0, 50) + (qtd > 1 ? ' #' + (i + 1) : ''), papel: 'representante', estacaoId: d.estacaoId || '', status: 'novo', criadoEm: repo.now(), ativadoEm: '', sessao: '', dispositivo: '' });
     }
@@ -1576,7 +1579,9 @@ V.login = () => {
     ${c.autoCadastro ? `<p class="mut sm" style="margin-top:14px">Não achou seu nome? <button class="lnk" data-a="ir" data-v="cadastro">Cadastre-se como Forasteiro ou Professor</button></p>` : ''}
   </div></section>
   <div class="row c"><button class="btn gh" data-a="ir" data-v="ranking">${ic('trofeu', 20)} Ranking</button><button class="btn gh" data-a="ir" data-v="regras">${ic('estrela', 20)} Regras dos jogos</button></div>
-  <p class="pe"><button class="lnk" data-a="ir" data-v="token">Sou representante (tenho um token)</button> &nbsp;·&nbsp; <button class="lnk" data-a="ir" data-v="coord">Coordenação</button></p>`;
+  <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">EQUIPE DO ARCADE</h2>
+    <div class="grid g2" style="gap:12px"><button class="btn mega pk" data-a="ir" data-v="coord" style="font-size:clamp(15px,3.6vw,20px)">SOU DA COORDENAÇÃO</button><button class="btn mega" data-a="ir" data-v="token" style="font-size:clamp(15px,3.6vw,20px)">SOU REPRESENTANTE</button></div>
+    <p class="mut sm" style="margin:10px 0 0">Representante entra com o token de 4 números entregue pela coordenação.</p></div></section>`;
 };
 function clampS() { return Math.max(6, Math.min(13, Math.floor(window.innerWidth / 52))); }
 function cdHTML(mini) { return `<div class="cd ${mini ? 'mini' : ''}" data-cd><div class="cdl" data-cdl>…</div><div class="cdd px" data-cdd>--:--:--</div><div class="cds" data-cds></div></div>`; }
@@ -1740,7 +1745,7 @@ V.cadastro = () => {
 V.token = () => `<section class="cx" style="max-width:560px;margin:0 auto"><div class="in">
   <h2>ATIVAR TOKEN</h2><p>Digite o token entregue pela coordenação. <b>Cada token abre uma única sessão</b>: depois de ativado neste aparelho, ele não funciona em nenhum outro.</p>
   <form data-f="token" class="grid">
-    <label class="f">Token<input name="token" required placeholder="XXXX-XXXX" autocapitalize="characters" autocomplete="off" style="font-family:var(--px);letter-spacing:.1em"></label>
+    <label class="f">Token (4 números)<input name="token" required placeholder="0000" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" style="font-family:var(--px);letter-spacing:.4em;font-size:26px;text-align:center"></label>
     <label class="f">Nome deste aparelho<input name="dispositivo" placeholder="Ex.: Tablet da estação 3" maxlength="60"></label>
     <button class="btn" type="submit">ATIVAR</button></form></div></section>`;
 
@@ -1975,7 +1980,7 @@ C.tokens = () => {
   const A = S.adm; if (!A) return `<p class="mut">Carregando tokens…</p>`;
   const reps = A.tokens.filter(t => t.papel === 'representante'), coords = A.tokens.filter(t => t.papel === 'coordenacao');
   return `<section class="cx"><div class="in"><h2>GERAR TOKENS</h2>
-    <p class="sm">Cada token é a senha de <b>uma</b> sessão de representante (tablet ou celular da estação). Ao ser ativado, fica preso àquele aparelho e não pode ser usado de novo. Só quem tem sessão ativa consegue iniciar jogos e computar pontos; o resto do público só vê ranking e regras. Os códigos só aparecem aqui.</p>
+    <p class="sm">Cada token tem 4 números e é a senha de <b>uma</b> sessão de representante (tablet ou celular da estação). Ao ser ativado, fica preso àquele aparelho e não pode ser usado de novo. Só quem tem sessão ativa consegue iniciar jogos e computar pontos; o resto do público só vê ranking e regras. Os códigos só aparecem aqui.</p>
     <form data-f="tokens" class="fg"><label class="f">Quantidade<input type="number" name="quantidade" min="1" max="30" value="1"></label><label class="f">Rótulo (quem vai usar)<input name="rotulo" placeholder="Ex.: Tablet Est. 3 – Maria"></label><label class="f">Libera<select name="estacaoId"><option value="">Todas as estações</option>${S.e.estacoes.map(e => `<option value="${esc(e.id)}">Só a estação ${e.numero} · ${esc(e.disciplina)}</option>`).join('')}</select></label><button class="btn" type="submit" style="align-self:end">GERAR</button></form></div></section>
   <section><h2>TOKENS DE REPRESENTANTE</h2>${reps.length ? `<table class="tbl stack"><thead><tr><th>Token</th><th>Rótulo</th><th>Estação</th><th>Status</th><th>Aparelho</th><th></th></tr></thead><tbody>${reps.map(t => `<tr><td data-l="Token"><span class="tok">${esc(t.token)}</span></td><td data-l="Rótulo">${esc(t.rotulo)}</td><td data-l="Estação">${t.estacaoId && estacao(t.estacaoId) ? 'Est. ' + estacao(t.estacaoId).numero : 'Todas'}</td><td data-l="Status"><b class="st-${t.status}">${t.status.toUpperCase()}</b>${t.ativadoEm ? `<br><small class="mut">${hhmm(t.ativadoEm)} · ${dataCurta(t.ativadoEm)}</small>` : ''}</td><td data-l="Aparelho">${esc(t.dispositivo)}</td><td>${t.status !== 'revogado' ? `<span class="row" style="gap:6px">${t.status === 'novo' ? `<button class="btn sm gh" data-a="copiar" data-v="${esc(t.token)}">COPIAR</button>` : ''}<button class="btn sm gh pk" data-a="revogar" data-id="${esc(t.id)}">REVOGAR</button></span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="vazio">Nenhum token gerado ainda.</div>'}</section>
   <section><h2>SESSÕES DA COORDENAÇÃO</h2>${coords.map(t => `<div class="pr" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(t.rotulo)} <small class="mut">· ${t.ativadoEm ? hhmm(t.ativadoEm) + ' ' + dataCurta(t.ativadoEm) : ''}${t.euMesmo ? ' · este aparelho' : ''}</small></span>${t.euMesmo ? '' : `<button class="btn sm gh pk" data-a="revogar" data-id="${esc(t.id)}">ENCERRAR</button>`}</div>`).join('')}</section>`;

@@ -33,6 +33,10 @@ function api(acao, dadosJson, sessao) {
     var c = cache.get('estado');
     if (c) return c;
   }
+  // proteção contra tentativa e erro nos tokens de 4 dígitos: 15 erros em 10 min bloqueiam a ativação por 10 min
+  if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
+    return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
+  }
   var escrita = !GSCore.ehLeitura(acao);
   var lock = null;
   try {
@@ -48,6 +52,7 @@ function api(acao, dadosJson, sessao) {
     }
     return out;
   } catch (err) {
+    if (acao === 'ativarToken') cache.put('falhasToken', String(Number(cache.get('falhasToken') || 0) + 1), 600);
     return JSON.stringify({ ok: false, erro: String(err && err.message || err) });
   } finally {
     if (lock) lock.releaseLock();

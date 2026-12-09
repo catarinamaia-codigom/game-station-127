@@ -268,8 +268,8 @@ var GSCore = (function () {
     if (t.papel === 'representante' && t.estacaoId && t.estacaoId !== estacaoId) erro('Este token só libera a estação vinculada a ele.');
   }
   function codigo(repo) {
-    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
-    for (var i = 0; i < 8; i++) { s += A.charAt(repo.rand(A.length)); if (i === 3) s += '-'; }
+    var s = '';
+    for (var i = 0; i < 4; i++) s += String(repo.rand(10));
     return s;
   }
 
@@ -435,6 +435,7 @@ var GSCore = (function () {
 
   A.ativarToken = function (repo, d) {
     var cod = String(d.token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cod) erro('Digite o token.');
     var t = repo.all('Tokens').filter(function (x) { return x.papel !== 'coordenacao' && String(x.token).replace(/[^A-Z0-9]/g, '') === cod; })[0];
     if (!t) erro('Token não encontrado.');
     if (t.status === 'revogado') erro('Este token foi revogado pela coordenação.');
@@ -710,6 +711,8 @@ var GSCore = (function () {
     var novos = [];
     var usados = {}; repo.all('Tokens').forEach(function (t) { usados[t.token] = 1; });
     for (var i = 0; i < qtd; i++) {
+      var livres = 10000 - Object.keys(usados).length;
+      if (livres < 50) erro('Acabaram os códigos de 4 dígitos disponíveis. Revogue tokens antigos.');
       var c; do { c = codigo(repo); } while (usados[c]); usados[c] = 1;
       novos.push({ id: 't' + repo.uid(), token: c, rotulo: String(d.rotulo || 'Representante').slice(0, 50) + (qtd > 1 ? ' #' + (i + 1) : ''), papel: 'representante', estacaoId: d.estacaoId || '', status: 'novo', criadoEm: repo.now(), ativadoEm: '', sessao: '', dispositivo: '' });
     }
