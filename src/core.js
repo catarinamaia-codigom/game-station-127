@@ -517,12 +517,18 @@ var GSCore = (function () {
     if (!de) erro('Jogador não encontrado.');
     var chave = String(d.chave || '');
     if (de.chave && de.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
-    var tipo = d.tipo === 'convite' ? 'convite' : 'provocacao';
+    var tipo = d.tipo === 'convite' ? 'convite' : d.tipo === 'confronto' ? 'confronto' : 'provocacao';
+    var validos = {}; ps.forEach(function (x) { validos[x.id] = 1; });
+    var marcados = (d.marcados || []).filter(function (id, i, a) { return validos[id] && a.indexOf(id) === i; }).slice(0, 6);
+    if (tipo === 'confronto') {
+      if (marcados.length !== 2) erro('Escolha as duas pessoas do confronto.');
+      if (!repo.all('Estacoes').some(function (e) { return e.id === d.estacaoId; })) erro('Escolha o jogo do confronto.');
+    }
     var msg = String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    if (tipo === 'provocacao' && msg.length < 2) erro('Escreva sua provocação.');
+    if (tipo === 'provocacao' && msg.length < 2 && !marcados.length) erro('Escreva sua provocação.');
     var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
     if (lista.filter(function (x) { return x.de === de.id && agora - num(x.ts) < 10 * 60000; }).length >= 6) erro('Calma! Muitas mensagens em pouco tempo.');
-    var post = { id: 'm' + repo.uid(), tipo: tipo, de: de.id, para: ps.some(function (x) { return x.id === d.para; }) ? d.para : '', estacaoId: d.estacaoId || '', rodada: num(d.rodada) || '', ts: agora, msg: msg };
+    var post = { id: 'm' + repo.uid(), tipo: tipo, de: de.id, para: ps.some(function (x) { return x.id === d.para; }) ? d.para : '', estacaoId: d.estacaoId || '', rodada: num(d.rodada) || '', ts: agora, msg: msg, marcados: marcados };
     lista.push(post); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 24 * 3600000; }).slice(-200);
     if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
     repo.setConfig(c);

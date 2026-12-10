@@ -443,6 +443,7 @@ body.telao .tvb{opacity:.35}
 .pch .sv{margin-left:auto;font-size:11px;padding:4px 6px}
 .al .aln{font-weight:800;line-height:1.2;display:block}.al .alp{font-size:18px;color:var(--g);font-weight:400}
 .mural{display:grid;gap:8px}
+.mk{display:inline-block;background:#111;color:var(--g);font-weight:800;padding:2px 6px;margin:2px 2px 0 0}
 .xi{background:#000;border:1px solid var(--p);color:var(--p);font:700 14px/1 var(--tx);width:24px;height:24px;margin-left:4px;cursor:pointer;display:inline-grid;place-items:center;padding:0}
 .xi:hover{background:var(--p);color:#fff}
 .mlist{display:grid;gap:6px;margin-top:10px}
@@ -743,6 +744,7 @@ function frases() {
   const g0 = S.e.grupoTotais[0]; if (g0 && g0.total > 0 && grupo(g0.grupoId)) out.push({ i: grupo(g0.grupoId).icone, t: `${grupo(g0.grupoId).nome} lidera entre os grupos com ${g0.total} pts` });
   const ult = S.e.recentes[0]; if (ult) out.push({ i: 'estrela', t: `${ult.nome} +${ult.pontos} na ${estacao(ult.estacaoId) ? 'Estação ' + estacao(ult.estacaoId).numero : 'coordenação'}` });
   (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000 && d.tipo === 'provocacao').slice(-4).forEach(d => { const a = pessoa(d.de); if (a) out.unshift({ i: 'coracaozinho', t: `${a.nome}: “${d.msg}”` }); });
+  (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000 && d.tipo === 'confronto').slice(-4).forEach(d => { const x = pessoa(d.marcados[0]), y = pessoa(d.marcados[1]), e = estacao(d.estacaoId); if (x && y && e) out.unshift({ i: 'espadas', t: `A galera quer ver: ${x.nome} × ${y.nome} no ${e.nomeJogo}` }); });
   (S.e.desafios || []).filter(d => agora() - d.ts < 45 * 60000 && (d.tipo || 'desafio') === 'desafio').slice(-5).forEach(d => { const a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId); if (a && b && e) out.unshift({ i: 'espadas', t: `DESAFIO! ${a.nome} desafiou ${b.nome} no ${e.nomeJogo}` }); });
   if (!out.length) out.push({ i: 'joystick', t: 'Insira sua ficha: o placar começa no primeiro jogo!' });
   return out;
@@ -965,14 +967,15 @@ function reacoesHTML(alvo, somente) {
 }
 function muralHTML(lista, vazio) {
   if (!lista.length) return `<div class="vazio">${vazio}</div>`;
-  const TIPO = { desafio: ['DESAFIO', 'pk'], provocacao: ['PROVOCAÇÃO', ''], convite: ['CONVITE', 'w'] };
+  const TIPO = { desafio: ['DESAFIO', 'pk'], provocacao: ['PROVOCAÇÃO', ''], convite: ['CONVITE', 'w'], confronto: ['CONFRONTO', 'pk'] };
   return `<div class="mural">${lista.map(d => {
     const a = pessoa(d.de) || { nome: '?' }, b = d.para && pessoa(d.para), e = d.estacaoId && estacao(d.estacaoId), t = TIPO[d.tipo || 'desafio'] || TIPO.provocacao;
     const pode = (S.jog && d.de === S.jog) || ehCoord();
     let corpo = '';
     if ((d.tipo || 'desafio') === 'desafio') corpo = `desafiou <b>${esc(b ? b.nome : '?')}</b>${e ? ` no <b>${esc(e.nomeJogo)}</b>` : ''}!`;
+    else if (d.tipo === 'confronto') { const x = pessoa((d.marcados || [])[0]) || {}, y = pessoa((d.marcados || [])[1]) || {}; corpo = `sugeriu um confronto: <b style="color:var(--g)">${esc(x.nome)}</b> × <b style="color:var(--p)">${esc(y.nome)}</b>${e ? ` no <b>${esc(e.nomeJogo)}</b>` : ''}!${S.jog && (d.marcados || []).includes(S.jog) && e ? ` <button class="btn sm" data-a="aceitarDesafio" data-id="${esc(e.id)}">TOPO! ESCOLHER PARTIDA</button>` : ''}`; }
     else if (d.tipo === 'convite') corpo = `convidou ${b ? `<b>${esc(b.nome)}</b>` : 'a galera'} para jogar${e ? ` <b>${esc(e.nomeJogo)}</b>` : ''}${d.rodada ? ` · partida ${d.rodada}` : ''}.`;
-    return `<div class="post ${d.tipo || 'desafio'}">${av(a, 40)}<div class="pb"><div class="ph"><b>${esc(a.nome)}</b><span class="chip ${t[1]}">${t[0]}</span><time>${ha(d.ts)}</time></div>${corpo ? `<p>${corpo}</p>` : ''}${d.msg ? `<p class="pm">“${esc(d.msg)}”</p>` : ''}${reacoesHTML('m:' + d.id)}</div>${pode ? `<button class="btn sm gh pk" data-a="apagarPost" data-id="${esc(d.id)}" aria-label="Apagar">APAGAR</button>` : ''}</div>`;
+    return `<div class="post ${d.tipo || 'desafio'}">${av(a, 40)}<div class="pb"><div class="ph"><b>${esc(a.nome)}</b><span class="chip ${t[1]}">${t[0]}</span><time>${ha(d.ts)}</time></div>${corpo ? `<p>${corpo}</p>` : ''}${d.msg ? `<p class="pm">“${esc(d.msg)}”</p>` : ''}${d.tipo !== 'confronto' && (d.marcados || []).length ? `<p class="sm">${d.marcados.map(id => `<span class="mk">@${esc((pessoa(id) || {}).nome || '?')}</span>`).join(' ')}</p>` : ''}${reacoesHTML('m:' + d.id)}</div>${pode ? `<button class="btn sm gh pk" data-a="apagarPost" data-id="${esc(d.id)}" aria-label="Apagar">APAGAR</button>` : ''}</div>`;
   }).join('')}</div>`;
 }
 V.alunos = () => {
@@ -983,10 +986,13 @@ V.alunos = () => {
   const lista = S.e.pessoas.filter(p => (!gf || p.grupoId === gf) && (!q || N(p.nome).includes(q)))
     .sort((a, b) => ((rk[b.id] || {}).total || 0) - ((rk[a.id] || {}).total || 0) || a.nome.localeCompare(b.nome));
   const mural = (S.e.desafios || []).slice().reverse().slice(0, 40);
-  return `<section class="cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL DO ARCADE</h2><span class="mut sm">desafios, provocações e convites</span></div>
-    ${S.jog ? `<div class="row" style="gap:8px;margin:6px 0 14px"><input id="provoc" maxlength="120" placeholder="Solte sua provocação (com bom humor!)" style="flex:1 1 220px"><button class="btn pk" data-a="provocar">ENVIAR</button><button class="btn sm" data-a="desafio">${ic('espadas', 14)} DESAFIAR</button></div>` : '<p class="mut sm">Entre com seu nome para participar do mural.</p>'}
+  return `<section class="cx pk"><div class="in"><div class="hrow"><h2 style="color:var(--p)">THREADS DO ARCADE</h2><span class="mut sm">desafios, provocações, confrontos e convites</span></div>
+    ${S.jog ? `<div class="grid" style="gap:8px;margin:6px 0 14px">
+      <div class="row" style="gap:8px"><input id="provoc" maxlength="120" placeholder="Solte sua provocação (com bom humor!)" style="flex:1 1 220px" value="${esc(S.rascPost || '')}" data-in="rascPost"><button class="btn pk" data-a="provocar">ENVIAR</button></div>
+      ${(S.marcar || []).length ? `<div class="pns">${S.marcar.map(id => { const m = pessoa(id) || {}; return `<span class="pn">${av(m, 20)}@${esc(primeiro(m.nome))}<button class="xi" data-a="desmarcar" data-id="${esc(id)}" aria-label="Desmarcar">×</button></span>`; }).join('')}</div>` : ''}
+      <div class="row" style="gap:8px"><button class="btn sm gh" data-a="marcar">@ MARCAR ALGUÉM</button><button class="btn sm" data-a="confronto">${ic('espadas', 14)} SUGERIR CONFRONTO</button><button class="btn sm gh pk" data-a="desafio">DESAFIAR</button></div></div>` : '<p class="mut sm">Entre com seu nome para participar das threads.</p>'}
     <div class="mscroll">${muralHTML(mural, 'Ninguém provocou ninguém… ainda.')}</div></div></section>
-  <div class="hrow"><h2>ALUNOS</h2><span class="mut sm">${lista.length} pessoa(s)</span></div>
+  <div class="hrow"><h2>ALUNOS E ATIVIDADES</h2><span class="mut sm">${lista.length} pessoa(s)</span></div>
   <p class="mut sm">Frases de luta, pontos e jogos que cada um já pontuou. Convide alguém para jogar com você ou lance um desafio!</p>
   <div class="fg" style="margin-bottom:14px"><input data-in="abusca" placeholder="Buscar nome" value="${esc(S.abusca || '')}"><select data-ch="agrupo"><option value="">Todos os grupos</option>${S.e.grupos.map(g => `<option value="${esc(g.id)}" ${g.id === gf ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}</select></div>
   <div class="grid g3" id="alist">${lista.slice(0, 120).map(p => { const r = rk[p.id], g = grupo(p.grupoId), js = (jogou[p.id] || []).map(nomesJogo).filter(Boolean); return `<article class="al cx ${p.id === S.jog ? 'pk' : ''}"><div class="in">
@@ -1267,7 +1273,7 @@ C.pessoas = () => {
 C.mural = () => {
   const tf = S.mtipo || '', todos = (S.e.desafios || []).slice().reverse().filter(d => !tf || (d.tipo || 'desafio') === tf);
   const sel = S.msel = S.msel || new Set();
-  const TIPO = { desafio: 'DESAFIO', provocacao: 'PROVOCAÇÃO', convite: 'CONVITE' };
+  const TIPO = { desafio: 'DESAFIO', provocacao: 'PROVOCAÇÃO', convite: 'CONVITE', confronto: 'CONFRONTO' };
   const frases = S.e.pessoas.filter(p => p.frase);
   return `<section class="cx hot"><div class="in"><div class="hrow"><h2 style="color:var(--p)">MURAL (${(S.e.desafios || []).length})</h2>
     <div class="row" style="gap:8px"><select data-ch="mtipo" style="width:auto"><option value="">Tudo</option>${Object.keys(TIPO).map(k => `<option value="${k}" ${k === tf ? 'selected' : ''}>${TIPO[k]}</option>`).join('')}</select>
@@ -1344,7 +1350,7 @@ setInterval(() => {
 function renderNav() {
   const it = [];
   it.push(S.jog ? ['inicio', 'joystick', 'JOGAR'] : ['login', 'joystick', 'ENTRAR']);
-  it.push(['ranking', 'trofeu', 'RANKING'], ['alunos', 'capelo', 'ALUNOS'], ['regras', 'estrela', 'REGRAS']);
+  it.push(['ranking', 'trofeu', 'RANKING'], ['alunos', 'capelo', 'THREADS'], ['regras', 'estrela', 'REGRAS']);
   if (S.jog) it.push(['perfil', 'et', 'PERFIL']);
   if (S.ses) it.push(['estacao', 'ecg', 'ESTAÇÃO']);
   if (ehCoord()) it.push(['config', 'coroa', 'CONFIG']);
@@ -1538,8 +1544,29 @@ A.apagarFrase = async b => {
   try { await fazer('apagarFrase', { id: b.dataset.id }, 'Frase apagada.'); await atualizar(); render(); } catch (x) { }
 };
 A.provocar = async () => {
-  const el = $('#provoc'), msg = el ? el.value.trim() : ''; if (msg.length < 2) return toast('Escreva sua provocação.', 'erro');
-  try { await fazer('postar', { de: S.jog, tipo: 'provocacao', msg, chave: chaveAparelho() }, 'Provocação enviada!'); el.value = ''; await atualizar(); render(); } catch (x) { }
+  const el = $('#provoc'), msg = el ? el.value.trim() : '', marcados = S.marcar || [];
+  if (msg.length < 2 && !marcados.length) return toast('Escreva sua provocação ou marque alguém.', 'erro');
+  try { await fazer('postar', { de: S.jog, tipo: 'provocacao', msg, marcados, chave: chaveAparelho() }, 'Enviado!'); S.rascPost = ''; S.marcar = []; await atualizar(); render(); } catch (x) { }
+};
+function pickerHTML(n) {
+  return `<input type="hidden" id="pk${n}" value=""><input id="pkb${n}" data-in="pickBusca" data-n="${n}" placeholder="Digite o nome" autocomplete="off"><div class="sug" id="pks${n}"></div>`;
+}
+A.marcar = () => modal(`<h2>@ MARCAR ALGUÉM</h2><p class="sm">A pessoa marcada recebe um aviso no celular.</p>${pickerHTML(1)}<div class="row" style="margin-top:12px"><button class="btn gh" data-a="fecharModal">FECHAR</button></div>`);
+A.pick = b => {
+  const n = b.dataset.n, id = b.dataset.id, p = pessoa(id);
+  if (n === '1' && $('#modal h2') && /MARCAR/.test($('#modal h2').textContent)) { S.rascPost = ($('#provoc') || {}).value || S.rascPost; S.marcar = (S.marcar || []).filter(x => x !== id).concat(id).slice(0, 6); fecharModal(); render(); return; }
+  $('#pk' + n).value = id; $('#pkb' + n).value = p.nome; $('#pks' + n).innerHTML = '';
+};
+A.desmarcar = b => { S.rascPost = ($('#provoc') || {}).value || S.rascPost; S.marcar = (S.marcar || []).filter(x => x !== b.dataset.id); render(); };
+A.confronto = () => modal(`<h2 style="color:var(--p)">${ic('espadas', 26)} SUGERIR CONFRONTO</h2><p class="sm">Quem você quer ver se enfrentando? As duas pessoas recebem aviso e o confronto aparece no telão.</p>
+  <div class="grid" style="gap:10px"><label class="f">Jogador 1</label>${pickerHTML(1)}<label class="f">Jogador 2</label>${pickerHTML(2)}
+  <label class="f">Em qual jogo<select id="cfEst">${optEst()}</select></label>
+  <label class="f">Comentário (opcional)<input id="cfMsg" maxlength="120" placeholder="Ex.: Esse duelo eu pagaria pra ver!"></label>
+  <div class="row"><button class="btn pk" data-a="enviarConfronto">SUGERIR!</button><button class="btn gh" data-a="fecharModal">VOLTAR</button></div></div>`);
+A.enviarConfronto = async () => {
+  const a = $('#pk1').value, b = $('#pk2').value;
+  if (!a || !b || a === b) return toast('Escolha duas pessoas diferentes.', 'erro');
+  try { await fazer('postar', { de: S.jog, tipo: 'confronto', marcados: [a, b], estacaoId: $('#cfEst').value, msg: $('#cfMsg').value, chave: chaveAparelho() }, 'Confronto sugerido!'); fecharModal(); SOM.desafio(); await atualizar(); render(); } catch (x) { }
 };
 A.apagarPost = async b => {
   if (!(await confirmar('Apagar esta mensagem do mural?', 'APAGAR', true))) return;
@@ -1557,6 +1584,24 @@ function checarDesafios(ant) {
   const ds = S.e.desafios || [], vistos = LS.get('dsfVistos', null);
   LS.set('dsfVistos', ds.map(d => d.id).slice(-60));
   if (!vistos || !ant) return;
+  const meus = ds.filter(d => !vistos.includes(d.id) && S.jog && d.de !== S.jog && (d.marcados || []).includes(S.jog));
+  if (meus.length) {
+    const d = meus[meus.length - 1], a = pessoa(d.de) || {}, e = estacao(d.estacaoId), conf = d.tipo === 'confronto';
+    const outro = conf ? pessoa((d.marcados || []).find(x => x !== S.jog)) : null;
+    modal(`<div style="text-align:center;display:grid;gap:12px;justify-items:center">${ic(conf ? 'espadas' : 'coracaozinho', 56, 'bate')}<p class="px" style="font-size:clamp(16px,5vw,22px);color:var(--p);margin:0">${conf ? 'CONFRONTO SUGERIDO!' : 'VOCÊ FOI MARCADO(A)!'}</p>${av(a, 56)}<p style="font-size:17px;font-weight:700"><b style="color:var(--g)">${esc(a.nome)}</b> ${conf ? `quer ver você contra <b>${esc(outro ? outro.nome : '?')}</b>${e ? ` no <b>${esc(e.nomeJogo)}</b>` : ''}!` : 'marcou você nas threads.'}${d.msg ? `<br><i class="mut">“${esc(d.msg)}”</i>` : ''}</p><div class="row c">${conf && e ? `<button class="btn pk" data-a="aceitarDesafio" data-id="${esc(e.id)}">TOPO! ESCOLHER PARTIDA</button>` : `<button class="btn" data-a="irF" data-v="alunos">VER THREAD</button>`}<button class="btn gh" data-a="fecharModal">DEPOIS</button></div></div>`);
+    SOM.desafio(); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (x) { }
+    return;
+  }
+  if (S.view === 'ranking') {
+    const cf = ds.filter(d => !vistos.includes(d.id) && d.tipo === 'confronto').pop();
+    if (cf) {
+      const x = pessoa(cf.marcados[0]) || {}, y = pessoa(cf.marcados[1]) || {}, e = estacao(cf.estacaoId) || {};
+      const el = document.createElement('div'); el.className = 'alerta';
+      el.innerHTML = `<span style="color:var(--p)">${ic('espadas', 26)} CONFRONTO SUGERIDO!</span><br><span style="color:var(--g)">${esc(x.nome)}</span> × <span style="color:#fff">${esc(y.nome)}</span><br><small>${esc(e.nomeJogo || '')}</small>`;
+      document.body.appendChild(el); setTimeout(() => el.remove(), 9000);
+      if (S.som) SOM.desafio();
+    }
+  }
   const novos = ds.filter(d => !vistos.includes(d.id) && (d.tipo || 'desafio') === 'desafio');
   if (!novos.length) return;
   const d = novos[novos.length - 1], a = pessoa(d.de), b = pessoa(d.para), e = estacao(d.estacaoId);
@@ -1765,6 +1810,8 @@ document.addEventListener('input', ev => {
   else if (k === 'nomeEq') { rasc(estAtual()).equipes[+el.dataset.i].nome = el.value; }
   else if (k === 'abusca') { S.abusca = el.value; const pos = el.selectionStart; render(); const n = $('[data-in="abusca"]'); n.focus(); n.setSelectionRange(pos, pos); }
   else if (k === 'alvoBusca') { const q = N(el.value); $('#alvoId').value = ''; $('#alvoSug').innerHTML = q.length < 2 ? '' : S.e.pessoas.filter(p => p.id !== S.jog && q.split(' ').every(x => N(p.nome).includes(x))).slice(0, 5).map(p => `<button data-a="alvo" data-id="${esc(p.id)}">${av(p, 30)}<span><b>${esc(p.nome)}</b><small>${esc((grupo(p.grupoId) || {}).nome || '')}</small></span></button>`).join(''); }
+  else if (k === 'rascPost') { S.rascPost = el.value; }
+  else if (k === 'pickBusca') { const n = el.dataset.n, q = N(el.value); $('#pk' + n).value = ''; $('#pks' + n).innerHTML = q.length < 2 ? '' : S.e.pessoas.filter(p => q.split(' ').every(x => N(p.nome).includes(x))).slice(0, 5).map(p => `<button data-a="pick" data-n="${n}" data-id="${esc(p.id)}">${av(p, 30)}<span><b>${esc(p.nome)}</b><small>${esc((grupo(p.grupoId) || {}).nome || '')}</small></span></button>`).join(''); }
   else if (k === 'frase') { S.fraseNova = el.value; const c = $('#fc'); if (c) c.textContent = el.value.length; }
   else if (k === 'selRod') { const e = estacao($('[data-a="confFila"]').dataset.id); $('#rodNomes').innerHTML = rodNomes(e, +el.value); }
   const f = el.closest && el.closest('form[data-f="est"]'); if (f) ajustarEst(f);
