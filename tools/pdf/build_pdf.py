@@ -1,4 +1,5 @@
-import json, re, html, asyncio
+import json, re, html, asyncio, sys
+sys.path.insert(0,'/home/claude/pdf'); import guia
 F='/home/claude/og/node_modules/@fontsource'
 D=json.load(open('/home/claude/pdf/regras.json'))
 ICONS=json.load(open('/home/claude/tools/icons.json'))
@@ -86,8 +87,8 @@ a{{color:inherit;text-decoration:none}}
 .hd a{{font:700 9pt SK;color:#fff;background:#000;padding:2.5mm 3.5mm}}
 h1{{font:400 20pt/1.2 P2;margin:0 0 2mm}}
 .sub0{{color:#555;margin:0 0 5mm}}
-.menu{{display:block}}.menu .mi{{margin-bottom:2.2mm}}.tile{{background:#000;width:12mm;height:12mm;display:flex;align-items:center;justify-content:center}}
-.mi{{display:grid;grid-template-columns:12mm 1fr auto;gap:5mm;align-items:center;border:.6mm solid #000;padding:1.8mm 4mm;background:#fff;box-shadow:1.4mm 1.4mm 0 #8CF53C}}
+.menu{{display:block}}.duo{{display:grid;grid-template-columns:1fr 1fr;gap:3mm}}.duo .mi{{grid-template-columns:12mm 1fr}}.duo .go{{display:none}}.menu .mi{{margin-bottom:1.8mm}}.tile{{background:#000;width:12mm;height:12mm;display:flex;align-items:center;justify-content:center}}
+.mi{{display:grid;grid-template-columns:12mm 1fr auto;gap:5mm;align-items:center;border:.6mm solid #000;padding:1.5mm 4mm;background:#fff;box-shadow:1.4mm 1.4mm 0 #8CF53C}}
 .mi .num{{font:700 9.5pt SK;color:#FF1F7A}}
 .mi .nm{{font:800 13pt/1.2 MO}}
 .mi .ds{{font:600 9pt/1.3 MO;color:#555}}
@@ -126,7 +127,7 @@ capa=f'''<section class="pg capa"><i class="cn a"></i><i class="cn b"></i><i cla
 <div class="kick">SEMINÁRIO INTEGRADOR · MEDICINA UPE</div>
 <div class="titulo">LIVRO DE REGRAS<br>OFICIAL</div>
 <div class="selos">
- <div class="selo">{ic('estrela',34)}<span><b>TODAS AS REGRAS</b> dos 9 jogos e do arcade num só lugar — pontuação, inscrições, desafios e conduta.</span></div>
+ <div class="selo">{ic('estrela',34)}<span><b>TODAS AS REGRAS</b> dos 9 jogos e do arcade num só lugar, com um <b>guia passo a passo ilustrado</b> com as telas do celular.</span></div>
  <a class="selo p" href="#menu">{ic('trofeu',34)}<span><b>MENU CLICÁVEL</b>: toque no nome de qualquer jogo no menu (página 2) para ir direto às regras dele. Em cada página há um botão para voltar ao menu.</span></a>
 </div>
 <a class="botao" href="{LINK}">▶ ACESSAR A PLATAFORMA DE JOGOS</a>
@@ -135,7 +136,7 @@ capa=f'''<section class="pg capa"><i class="cn a"></i><i class="cn b"></i><i cla
 <div class="icrow">{''.join(ic(x['ic'],30) for x in D)}</div>
 </section>'''
 
-itens=f'<a class="mi geral" href="#geral"><span class="tile">{ic("joystick",30)}</span><span><div class="nm">Como funciona o Game Station</div><div class="ds">Inscrição nas partidas, tickets, ranking, desafios e conduta</div></span><span class="go">VER ►</span></a>'
+itens=f'<div class="duo"><a class="mi geral" href="#guia"><span class="tile">{ic("estrela",30)}</span><span><div class="nm">Guia passo a passo com imagens</div><div class="ds">Como entrar, se inscrever, receber avisos, desafiar e ver o ranking</div></span><span class="go">VER ►</span></a><a class="mi geral" href="#geral"><span class="tile">{ic("joystick",30)}</span><span><div class="nm">Regras gerais do arcade</div><div class="ds">Resumo: inscrições, tickets, ranking, desafios e conduta</div></span><span class="go">VER ►</span></a></div>'
 for x in D:
     itens+=f'<a class="mi" href="#e{x["n"]}"><span class="tile">{ic(x["ic"],30)}</span><span><div class="num">ESTAÇÃO {x["n"]} · {html.escape(x["d"].upper())}</div><div class="nm">{html.escape(x["j"])}</div><div class="ds">{html.escape(x.get("sub") or x["g"])}</div></span><span class="go">VER ►</span></a>'
 menu=f'''<section class="pg" id="menu"><div class="hd"><span class="mini">GAME STATION <span>127</span></span><a href="{LINK}">ABRIR A PLATAFORMA ►</a></div>
@@ -173,7 +174,8 @@ for x in D:
 {regras(x["r"])}
 {rod()}</section>'''
 
-doc=f'<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Game Station 127 — Livro de Regras</title><style>{css}</style></head><body>{capa}{menu}{geral}{secs}</body></html>'
+css+=guia.CSS
+doc=f'<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Game Station 127 — Livro de Regras</title><style>{css}</style></head><body>{capa}{menu}{guia.html(rod())}{geral}{secs}</body></html>'
 open('/home/claude/pdf/regras.html','w').write(doc)
 
 from playwright.async_api import async_playwright
