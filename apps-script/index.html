@@ -65,6 +65,7 @@ p{margin:.3em 0 .8em}
 @media(max-width:420px){#topo .st{font-size:10px}}
 #topo .dot{width:9px;height:9px;background:var(--g);display:inline-block;animation:blink 1.2s steps(2) infinite}
 #topo .dot.off{background:var(--p)}
+#onl{font:700 11px/1.2 var(--sk);color:var(--mu);text-align:center;padding:5px 10px 6px;border-top:1px solid #1d1d1d;letter-spacing:.05em}#onl b{color:var(--g)}#onl .eu b{color:var(--p)}@media(max-width:480px){#onl .lg{display:none}}#onl i{display:inline-block;width:7px;height:7px;background:var(--g);margin-right:6px;vertical-align:1px}
 @keyframes blink{50%{opacity:.15}}
 .logo{--s:10px;display:inline-flex;align-items:center;gap:calc(var(--s)*1.1);background:none;border:0;padding:0;cursor:pointer;color:#fff}
 .logo .lt{display:grid;justify-items:center;gap:calc(var(--s)*.45)}
@@ -74,7 +75,7 @@ p{margin:.3em 0 .8em}
 .logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
 </style>
 <div id="demo" hidden></div>
-<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus on" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus on" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div><div id="onl" hidden></div></header>
 
 <style>
 .cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
@@ -930,7 +931,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
       }),
       estacoes,
       pessoas: pessoas.map(function(p) {
-        return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || "", frase: p.frase || "", perfil: p.chave ? 1 : 0 };
+        return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || "", frase: p.frase || "", perfil: p.avatar || p.frase ? 1 : 0, aparelhos: chavesDe(p).length };
       }),
       fila: fila.map(function(f) {
         return { id: f.id, estacaoId: f.estacaoId, pessoaId: f.pessoaId, status: f.status, entrouEm: num(f.entrouEm), rodada: num(f.rodada) || 1 };
@@ -964,6 +965,30 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
       return { ts: num(p.ts), pontos: num(p.pontos), motivo: p.motivo };
     });
   };
+  var MAX_APARELHOS = 8;
+  function chavesDe(p) {
+    return String(p && p.chave || "").split(",").filter(function(k) {
+      return k.length >= 12;
+    });
+  }
+  function ligarAparelho(repo, p, ch) {
+    ch = String(ch || "");
+    if (!p || !/^[a-z0-9]{12,40}$/i.test(ch)) return;
+    var l = chavesDe(p);
+    if (l.indexOf(ch) >= 0) return;
+    l.push(ch);
+    l = l.slice(-MAX_APARELHOS);
+    p.chave = l.join(",");
+    repo.update("Pessoas", p.id, { chave: p.chave });
+  }
+  A.entrarAparelho = function(repo, d) {
+    var p = repo.all("Pessoas").filter(function(x) {
+      return x.id === d.pessoaId;
+    })[0];
+    if (!p) erro("Jogador n\xE3o encontrado.");
+    ligarAparelho(repo, p, d.chave);
+    return chavesDe(p).length;
+  };
   A.salvarPerfil = function(repo, d) {
     var p = repo.all("Pessoas").filter(function(x) {
       return x.id === d.pessoaId;
@@ -971,8 +996,8 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     if (!p) erro("Jogador n\xE3o encontrado.");
     var chave = String(d.chave || "");
     if (chave.length < 12) erro("Aparelho n\xE3o identificado. Recarregue a p\xE1gina.");
-    if (p.chave && p.chave !== chave) erro("Este perfil j\xE1 foi personalizado em outro aparelho. Pe\xE7a \xE0 coordena\xE7\xE3o para liberar.");
-    var patch = { chave };
+    ligarAparelho(repo, p, chave);
+    var patch = {};
     if (d.grupoId !== void 0 && d.grupoId !== p.grupoId) {
       if (p.tipo !== "aluno") erro("S\xF3 alunos escolhem grupo.");
       if (!/^g\d+$/.test(String(d.grupoId)) || !repo.all("Grupos").some(function(g) {
@@ -1056,7 +1081,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     var dono = repo.all("Pessoas").filter(function(x) {
       return x.id === f.pessoaId;
     })[0];
-    if (dono && dono.chave && d.chave !== void 0 && dono.chave !== String(d.chave || "")) erro("S\xF3 a pr\xF3pria pessoa (no celular dela) ou o representante podem tirar essa inscri\xE7\xE3o.");
+    if (dono) ligarAparelho(repo, dono, d.chave);
     if (f.status !== "aguardando") erro("Sua partida j\xE1 come\xE7ou.");
     repo.update("Fila", f.id, { status: "saiu" });
     return true;
@@ -1101,7 +1126,6 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     if (!de || !para) erro("Jogador n\xE3o encontrado.");
     if (de.id === para.id) erro("Escolha outra pessoa para desafiar.");
     var chave = String(d.chave || "");
-    if (de.chave && de.chave !== chave) erro("Este jogador est\xE1 ligado a outro aparelho.");
     var est = repo.all("Estacoes").filter(function(e) {
       return e.id === d.estacaoId;
     })[0];
@@ -1116,7 +1140,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     c.desafios = lista.filter(function(x) {
       return agora - num(x.ts) < 24 * 36e5;
     }).slice(-200);
-    if (!de.chave && chave.length >= 12) repo.update("Pessoas", de.id, { chave });
+    ligarAparelho(repo, de, chave);
     repo.setConfig(c);
     return dsf;
   };
@@ -1126,7 +1150,6 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     })[0];
     if (!de) erro("Jogador n\xE3o encontrado.");
     var chave = String(d.chave || "");
-    if (de.chave && de.chave !== chave) erro("Este jogador est\xE1 ligado a outro aparelho.");
     var tipo = d.tipo === "convite" ? "convite" : d.tipo === "confronto" ? "confronto" : "provocacao";
     var validos = {};
     ps.forEach(function(x) {
@@ -1154,7 +1177,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     c.desafios = lista.filter(function(x) {
       return agora - num(x.ts) < 24 * 36e5;
     }).slice(-200);
-    if (!de.chave && chave.length >= 12) repo.update("Pessoas", de.id, { chave });
+    ligarAparelho(repo, de, chave);
     repo.setConfig(c);
     return post;
   };
@@ -1165,7 +1188,6 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     })[0];
     if (!eu) erro("Entre com seu nome para reagir.");
     var chave = String(d.chave || "");
-    if (eu.chave && eu.chave !== chave) erro("Este jogador est\xE1 ligado a outro aparelho.");
     if (EMOJIS.indexOf(d.emoji) < 0) erro("Rea\xE7\xE3o inv\xE1lida.");
     var alvo = String(d.alvo || "");
     if (!/^[fm]:[A-Za-z0-9]+$/.test(alvo)) erro("Alvo inv\xE1lido.");
@@ -1178,7 +1200,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     if (Object.keys(a).length) r[alvo] = a;
     else delete r[alvo];
     c.reacoes = r;
-    if (!eu.chave && chave.length >= 12) repo.update("Pessoas", eu.id, { chave });
+    ligarAparelho(repo, eu, chave);
     repo.setConfig(c);
     return a;
   };
@@ -1216,7 +1238,8 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
       var autor = repo.all("Pessoas").filter(function(x) {
         return x.id === post.de;
       })[0];
-      if (!autor || d.pessoaId !== autor.id || !autor.chave || autor.chave !== String(d.chave || "")) erro("S\xF3 quem escreveu (ou a coordena\xE7\xE3o) pode apagar.");
+      if (!autor || d.pessoaId !== autor.id) erro("S\xF3 quem escreveu (ou a coordena\xE7\xE3o) pode apagar.");
+      ligarAparelho(repo, autor, d.chave);
     }
     c.desafios = lista.filter(function(x) {
       return x.id !== d.id;
@@ -1992,6 +2015,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
           try {
             const r = GSCore.executar(DemoRepo, acao, JSON.parse(JSON.stringify(dados || {})), ses);
             if (!GSCore.ehLeitura(acao)) DemoRepo.salvar();
+            if (acao === "estado" && r) r.presenca = { online: 1, jogadores: dados && dados.pessoaId ? 1 : 0, meus: dados && dados.pessoaId ? 1 : 0 };
             ok(r == null ? r : JSON.parse(JSON.stringify(r)));
           } catch (e) {
             ko(e);
@@ -2050,6 +2074,15 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     let quem = S.jog && pessoa(S.jog) ? primeiro2(pessoa(S.jog).nome) : "";
     if (S.ses) quem = (quem ? quem + " \xB7 " : "") + (ehCoord2() ? "COORD." : "REPRES.");
     tx.textContent = (S.online ? "AO VIVO" : "OFFLINE") + (S.e ? " \xB7 " + falta + "s" : "") + (quem ? " \xB7 " + quem.toUpperCase() : "");
+    const on = $("#onl"), pr = S.pres;
+    if (on) {
+      on.hidden = !pr;
+      if (pr) {
+        const meus = Math.max(S.jog ? 1 : 0, +pr.meus || 0);
+        const h = "<i></i><b>".concat(pr.online, '</b> ONLINE<span class="lg"> AGORA</span>').concat(pr.jogadores ? '<span class="lg"> \xB7 <b>'.concat(pr.jogadores, "</b> ").concat(pr.jogadores > 1 ? "JOGADORES" : "JOGADOR", "</span>") : "").concat(S.jog ? ' \xB7 <span class="eu">'.concat(meus > 1 ? "SUAS SESS\xD5ES" : "SUA SESS\xC3O", ": <b>").concat(meus, "</b></span>") : "");
+        if (on.innerHTML !== h) on.innerHTML = h;
+      }
+    }
   }, tReal2 = function(e) {
     return cfg().tempoAutomatico && e.tempoReal ? e.tempoReal : null;
   }, ciclo2 = function(e) {
@@ -2542,6 +2575,15 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     const p = papel2();
     if (p) return '<div class="grid" style="gap:10px">'.concat(compacto ? "" : '<p class="sm">Voc\xEA est\xE1 como <b>'.concat(p === "coordenacao" ? "COORDENA\xC7\xC3O" : "REPRESENTANTE", "</b>").concat(S.ses.rotulo && S.ses.rotulo !== "Coordena\xE7\xE3o" ? " \xB7 " + esc(S.ses.rotulo) : "", ".</p>"), '\n    <button class="btn full" data-a="irF" data-v="estacao">TELA DA ESTA\xC7\xC3O</button>\n    ').concat(p === "coordenacao" ? '<button class="btn full" data-a="irF" data-v="config">CONFIGURA\xC7\xD5ES</button>' : "", '\n    <button class="btn full gh pk" data-a="sairSessaoF">ENCERRAR SESS\xC3O</button></div>');
     return '<div class="grid" style="gap:10px">\n    <button class="btn full" data-a="irF" data-v="token">SOU REPRESENTANTE</button>\n    <button class="btn full pk" data-a="irF" data-v="coord">SOU DA COORDENA\xC7\xC3O</button>\n    <p class="mut sm" style="margin:0">Representante entra com o token entregue pela coordena\xE7\xE3o (uso \xFAnico). Coordena\xE7\xE3o entra com senha.</p></div>';
+  }, registrarAparelho2 = function() {
+    if (!S.jog) return;
+    const k = "ap_" + S.jog;
+    if (LS.get(k, 0)) return;
+    api2("entrarAparelho", { pessoaId: S.jog, chave: chaveAparelho2() }).then(() => {
+      LS.set(k, 1);
+      atualizar(true);
+    }).catch(() => {
+    });
   }, rodNomes2 = function(e, r) {
     const ins = inscritos2(e, r);
     return '<div class="prev"><b>J\xE1 inscritos na partida '.concat(r, ":</b> ").concat(ins.length ? '<div class="pns" style="margin-top:6px">'.concat(ins.map((f) => {
@@ -2620,7 +2662,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     $$(".acb.mus").forEach((b) => b.classList.toggle("on", MUS.on));
     ["pointerdown", "touchstart", "keydown"].forEach((t) => document.removeEventListener(t, primeiroToque2, true));
   };
-  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, xInsc = xInsc2, partidasCard = partidasCard2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, reacoesHTML = reacoesHTML2, muralHTML = muralHTML2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, rodNomes = rodNomes2, optEst = optEst2, escolherPessoaHTML = escolherPessoaHTML2, preencherRodadas = preencherRodadas2, pickerHTML = pickerHTML2, checarDesafios = checarDesafios2, sairSessao = sairSessao2, musOn = musOn2, primeiroToque = primeiroToque2;
+  var ic = ic2, av = av2, chaveAparelho = chaveAparelho2, logoHTML = logoHTML2, logo = logo2, fmtCd = fmtCd2, ha = ha2, hash = hash2, primeiro = primeiro2, fase = fase2, papel = papel2, ehCoord = ehCoord2, api = api2, busy = busy2, indexar = indexar2, intervalo = intervalo2, agendar = agendar2, toast = toast2, modal = modal2, fecharModal = fecharModal2, confirmar = confirmar2, status = status2, tReal = tReal2, ciclo = ciclo2, chipTempo = chipTempo2, baseRod = baseRod2, horaRodada = horaRodada2, inscritos = inscritos2, rodadasAbertas = rodadasAbertas2, primeiraVaga = primeiraVaga2, previsao = previsao2, checarAvisos = checarAvisos2, avisar = avisar2, disparou = disparou2, rixas = rixas2, frases = frases2, checarTop10 = checarTop102, clampS = clampS2, cdHTML = cdHTML2, sugestoes = sugestoes2, cardMinhaFila = cardMinhaFila2, xInsc = xInsc2, partidasCard = partidasCard2, statusInsc = statusInsc2, cardEst = cardEst2, meusHTML = meusHTML2, selo = selo2, painelRodadas = painelRodadas2, seta = seta2, linhaRank = linhaRank2, perfilGrupo = perfilGrupo2, reacoesHTML = reacoesHTML2, muralHTML = muralHTML2, estAtual = estAtual2, rasc = rasc2, nomeUn = nomeUn2, membrosTxt = membrosTxt2, painelMontar = painelMontar2, painelAndamento = painelAndamento2, resultadoDe = resultadoDe2, previaDist = previaDist2, tabelaDist = tabelaDist2, painelFinalizada = painelFinalizada2, painelFila = painelFila2, celebrar = celebrar2, formEst = formEst2, lerEst = lerEst2, ajustarEst = ajustarEst2, render = render2, renderSeguro = renderSeguro2, ajustarFixo = ajustarFixo2, renderNav = renderNav2, ir = ir2, tick = tick2, acessoHTML = acessoHTML2, registrarAparelho = registrarAparelho2, rodNomes = rodNomes2, optEst = optEst2, escolherPessoaHTML = escolherPessoaHTML2, preencherRodadas = preencherRodadas2, pickerHTML = pickerHTML2, checarDesafios = checarDesafios2, sairSessao = sairSessao2, musOn = musOn2, primeiroToque = primeiroToque2;
   "use strict";
   const ICONS = { "celula": [".....pppppp", "...ppggggggpp", "..ppggggggggpp", ".ppgggggggggPPp", ".pggwgggggggggp", ".pggggggpppgggp", "ppgggggpppppggpp", "ppgggggppwppggpp", ".pggGGgpppppggp", ".pggggggpppgggp", ".ppggwgggggggpp", "..ppggggggggpp", "...ppggggggpp", ".....pppppp"], "tecido": ["ppggpppggpppggpp", "pggggpggggpggggp", "gggggggggggggggg", "gggpggggpggggpgg", "pggggpggggpggggp", "ppggpppggpppggpp", "ggpppggpppggpggp", "gggpggggpggggggg", "gggggggggggggggg", "gpggggpgggggggpg", "gggpggggpggggggg", "ggpppggpppggpggp", "pppppppppppppppp", "pppppppppppppppp"], "femur": ["..www", ".wwwww", ".wwgwww", ".wwwwwww", ".wwwwwwww", "..w.wwwww", ".....wwwww", "......wwwww", ".......wwwww", ".......wwwwwwww", "........wwwwwww", ".........wwwwww", "..........wwwpw", "...........wwww"], "coracao": [".........gggg", ".....gggg...g", "....g..gg...g", "...gpppgg...g", "...ppppggpppp", "..pppPPppppppp", "..ppPPPPpppppp", "..pppPPppppppp", "..pppppppppppp", "...ppwpppppppp", "...pppppppppp", "....pppppppp", ".....pppppp", "......pppp", ".......pp"], "molecula": ["..gggg.....gg", "..gwgg....gggg", "..gggg....gggg", "..gggg.....ggw", "......ppppw..w", "......pwpp...w", "......pppp...pp", "......pppp..pppp", "........w...pppp", ".......ww....pp", "......wwww", "......wwww", ".......ww"], "mitocondria": ["......ppppppp", "....pppgggggppp", "...ppggggggpgpp", "..ppgggpgggpgpp", ".ppggggpgpgpgpp", ".pgpgpgpgpgpgpp", ".pgpgpgpgpggpp", ".pgpgpgggpgpp", ".pppgpgggppp", "...ppppppp"], "atomo": ["....g......g", "...gggg..gggg", "...gggggggggw", "...gg..gg..gg", "...g..gggg..g", "..gggggggggggg", "gggggg.pp.gggggg", "gg..ggppppgg..gg", "gw..ggppppgg..gg", "gggggg.pp.gggggg", "..gggggggggggg", "...g..gggg..g", "...gg..gg..gg", "...gggggggggw", "...gggg..gggg", "....g......g"], "pulmoes": [".......gg", ".......gg", ".......gg", ".......gg", "...ppp.gg.ppp", "..pppppggppppp", ".ppppppggpppppp", ".pppppgppgppppp", ".ppppgppppgpppp", ".pppGppppppGppp", ".pppGppppppGppp", ".ppGppppppppGpp", ".ppGppppppppGpp", "..ppppp..ppppp", "...ppp....ppp"], "dna": [".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp", "..ggwwwwwwwwwpp", "....gg.....pp", ".......ggp", ".....ppwwwgg", "...pp.......gg", "..pp.........gg", "...ppwwwwwwwgg", ".....pp...gg", ".......ggp", "....ggwwwwwpp", "..gg.........pp", ".gg...........pp"], "cromossomo": ["..ppp......ggg", "..pppp....gggg", "..ppppp..ggggg", "...pppp..gggg", "...pppppggggg", "....ppppgggg", "....pppggggg", ".....pwwwwg", ".....pwwwwg", "....pppggggg", "....ppppgggg", "...pppppggggg", "...pppp..gggg", "..ppppp..ggggg", "..pppp....gggg", "..ppp......ggg"], "bacteria": [".....ppppppp...g", "...ppppggggpp.g", "..ppggggggggpg", ".ppgggggpgggp.g", ".pgggpggggwpp..g", ".pggggggggpp", ".ppggggpppp", ".pppppppp", "p"], "torax": [".......gg", ".....wwgwww", "...ww..gg..ww", "www....gg....ww", "......wgww", "..wwww.gg.wwww", ".ww....gg....ww", ".....wwgwww", "...www.gg.www", ".www...gg...www", "......wgww", "...www.gg.www", "..w....gg....w", ".......gg"], "ecg": [".pp.....g", ".pppp...g", "...p....g", "........g", ".......gg", ".....g.gg....g", "....gggggg..ggg", "ggggg.gg.gggg.gg", ".........gg", ".........gg", ".........g", ".........g", ".........g"], "alien": ["...p.........p", "....g.......g", "....g.......g", ".....ggggggg", "...gggggggggg", "..gggggggggggg", "..ggkggggggkgg", "..gkkwkggkwkkg", ".ggkkkkggkkkkgg", "..gggkggggkggg", "..gggggggggggg", "..gggggggggggg", "...ggggGGgggg", ".....gggggg"], "capelo": ["......wwww", "....wwwwwwww", "..wwwwwwppwwww", "..wwwwwwwppppw", "....wwwwwwwwpp", "....PPPPPPPP.p", "....wwwwwwww.p", "....wwwwwwww.p", "....wwwwwwww.p", "............ppp", "............ppp"], "joystick": [".......pp", "......pppp", ".....ppwppp", ".....pwwppp", ".....pppppp", ".....pppppp", ".......gg", ".......gg", ".......gg", "....gggggggg", ".gggggggggggggg", ".gkkkkkkkkkkkkg", ".gkggkkggkkggkg", ".gkggkkggkkggkg", ".gkkkkkkkkkkkkg", ".gggggggggggggg"], "coroa": ["..p....pp....p", "..gg...gg...gg", "..gg...gg...gg", "..gg.gggggg.gg", "..gggggggggggg", "..gg.g.gg.g.gg", "..gggggggggggg", "..gggggggggggg", "..ggppgwwgppgg", "..gggggggggggg", "..gggggggggggg", "..GGGGGGGGGGGG"], "foguete": [".......ww", "......wwww", "......wwww", ".....wwwwww", ".....wwppww", ".....wwppww", ".....wwwwww", ".....wwwwww", ".....wwwwww", "...pppwwwwppp", "...pppwwwwppp", "...pppwwwwppp", "...pppGGGGppp", "......gggg", "......pggp", ".......gg"], "espadas": [".w............w", "..w..........w", "...w........w", "....w......w", ".....w....w", "......w..w", ".......ww", ".......ww", "......g..w...g", ".....g....w.g", "....p......p", "...p......g.p", "..p......g...p"], "estrela": [".......gg", ".......gg", "......gggg", ".gggggggggggggg", "..gggggggggggg", "...gggggggggg", ".....gggggg", ".....gggggg", "....gggggggg", "....ggg..ggg", "....gg....gg"], "trofeu": ["....ggggggggg", ".gggggggggggggg", ".g..ggwwgggg..g", ".g..ggwwgggg..g", ".gggggwwggggggg", "....ggggggggg", "....gggggggg", ".....gggggg", ".......gg", ".......gg", ".......gg", "....GggggggG", "....GGGGGGGG", "....GGGGGGGG"], "coracaozinho": [".pp...pp", "pppp.pppp", "ppppppppp", "ppppppppp", ".ppppppp", "..ppppp", "...ppp", "....p"] };
   ICONS.seta = ["...g...", "..ggg..", ".ggggg.", "ggggggg", "..ggg..", "..ggg.."];
@@ -2744,8 +2786,9 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
   async function atualizar(silencioso) {
     try {
       const t0 = Date.now();
-      const est = await api2("estado");
+      const est = await api2("estado", { pessoaId: S.jog || "", chave: chaveAparelho2() });
       const ant = S.e;
+      S.pres = est.presenca || S.pres || null;
       S.e = est;
       S.off = est.agora - Math.round((t0 + Date.now()) / 2);
       S.upd = Date.now();
@@ -2875,7 +2918,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     const r = S.e.ranking.find((x) => x.pessoaId === p.id), g = grupo(p.grupoId);
     const sel = S.figSel !== void 0 ? S.figSel : p.avatar || "";
     const prevP = Object.assign({}, p, { avatar: S.fotoNova ? "nova" : sel });
-    return "".concat(S.primeira ? '<section class="aviso" style="text-align:center"><span class="px" style="color:var(--g)">BEM-VINDO(A) AO ARCADE!</span><br>Antes de jogar, escolha sua figurinha de jogador ou envie uma foto. Se pular, o arcade sorteia uma para voc\xEA.</section>' : "", '\n  <section class="cx"><div class="in"><div class="pl">').concat(av2(prevP, 96), '<div><div class="lbl">MEU PERFIL</div><h2 class="nm">').concat(esc(p.nome), '</h2><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), " \xB7 ").concat(r ? r.total + " pts \xB7 #" + r.rank : "sem pontos ainda", '</div></div></div></div></section>\n  <section><h2>ESCOLHA SUA FIGURINHA</h2>\n    <div class="figs">').concat(FIGS.map((k) => '<button class="'.concat(!S.fotoNova && sel === "f:" + k ? "on" : "", '" data-a="fig" data-v="f:').concat(k, '" aria-label="').concat(esc(k), '">').concat(ic2(k, 54), "</button>")).join(""), '\n    <label class="up ').concat(S.fotoNova || !S.figSel && String(p.avatar).startsWith("foto") ? "on" : "", '"><input type="file" accept="image/*" data-ch="foto" hidden>').concat(S.fotoNova ? '<img src="'.concat(S.fotoNova, '" alt="">') : '<span class="px">+</span>', "<small>SUA FOTO</small></label></div></section>\n  ").concat(perfilGrupo2(p), '\n  <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no p\xF3dio se voc\xEA chegar ao TOP 3. Seja criativo(a) \u2014 e gentil.</p>\n    <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitoc\xF4ndria tem tanta energia!" value="').concat(esc(S.fraseNova !== void 0 ? S.fraseNova : p.frase), '" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">').concat((S.fraseNova !== void 0 ? S.fraseNova : p.frase || "").length, '</span>/70</div></div></section>\n  <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>').concat(S.primeira ? '<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>' : "", '</div>\n  <section style="margin-top:26px"><h2>MEU HIST\xD3RICO NO MURAL</h2>').concat(muralHTML2((S.e.desafios || []).filter((d) => d.de === p.id).slice().reverse(), "Voc\xEA ainda n\xE3o lan\xE7ou desafios, provoca\xE7\xF5es nem convites."), '</section>\n  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">').concat(meusHTML2(), '</div></section>\n  <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>').concat(acessoHTML2(), "</div></section>");
+    return "".concat(S.primeira ? '<section class="aviso" style="text-align:center"><span class="px" style="color:var(--g)">BEM-VINDO(A) AO ARCADE!</span><br>Antes de jogar, escolha sua figurinha de jogador ou envie uma foto. Se pular, o arcade sorteia uma para voc\xEA.</section>' : "", '\n  <section class="cx"><div class="in"><div class="pl">').concat(av2(prevP, 96), '<div><div class="lbl">MEU PERFIL</div><h2 class="nm">').concat(esc(p.nome), '</h2><div class="mut sm">').concat(esc(g ? g.nome : "Sem grupo"), " \xB7 ").concat(r ? r.total + " pts \xB7 #" + r.rank : "sem pontos ainda", '</div><div class="sm" style="margin-top:6px">Sess\xF5es online agora: <b style="color:var(--p)">').concat(Math.max(1, +(S.pres && S.pres.meus) || 0), '</b> \xB7 aparelhos ligados ao perfil: <b style="color:var(--g)">').concat(Math.max(1, +p.aparelhos || 0), '</b></div></div></div></div></section>\n  <p class="mut sm" style="margin-top:-10px">Voc\xEA pode usar o Game Station em mais de um aparelho (celular, tablet, computador). Se aparecer uma sess\xE3o que n\xE3o \xE9 sua, avise a coordena\xE7\xE3o.</p>\n  <section><h2>ESCOLHA SUA FIGURINHA</h2>\n    <div class="figs">').concat(FIGS.map((k) => '<button class="'.concat(!S.fotoNova && sel === "f:" + k ? "on" : "", '" data-a="fig" data-v="f:').concat(k, '" aria-label="').concat(esc(k), '">').concat(ic2(k, 54), "</button>")).join(""), '\n    <label class="up ').concat(S.fotoNova || !S.figSel && String(p.avatar).startsWith("foto") ? "on" : "", '"><input type="file" accept="image/*" data-ch="foto" hidden>').concat(S.fotoNova ? '<img src="'.concat(S.fotoNova, '" alt="">') : '<span class="px">+</span>', "<small>SUA FOTO</small></label></div></section>\n  ").concat(perfilGrupo2(p), '\n  <section class="cx pk"><div class="in"><h2 style="color:var(--p)">FRASE DE LUTA</h2><p class="sm mut">Aparece no p\xF3dio se voc\xEA chegar ao TOP 3. Seja criativo(a) \u2014 e gentil.</p>\n    <input id="frase" maxlength="70" placeholder="Ex.: Nem a mitoc\xF4ndria tem tanta energia!" value="').concat(esc(S.fraseNova !== void 0 ? S.fraseNova : p.frase), '" data-in="frase"><div class="mut sm" style="text-align:right"><span id="fc">').concat((S.fraseNova !== void 0 ? S.fraseNova : p.frase || "").length, '</span>/70</div></div></section>\n  <div class="row"><button class="btn" data-a="salvarPerfil">SALVAR PERFIL</button>').concat(S.primeira ? '<button class="btn gh" data-a="sortear">SORTEAR PARA MIM</button>' : "", '</div>\n  <section style="margin-top:26px"><h2>MEU HIST\xD3RICO NO MURAL</h2>').concat(muralHTML2((S.e.desafios || []).filter((d) => d.de === p.id).slice().reverse(), "Voc\xEA ainda n\xE3o lan\xE7ou desafios, provoca\xE7\xF5es nem convites."), '</section>\n  <section style="margin-top:26px"><h2>MEUS TICKETS</h2><div class="hist" id="meus">').concat(meusHTML2(), '</div></section>\n  <section class="cx pk" style="margin-top:26px"><div class="in"><h2 style="color:var(--p)">ACESSO DA EQUIPE</h2>').concat(acessoHTML2(), "</div></section>");
   };
   V.alunos = () => {
     const q = N(S.abusca || ""), gf = S.agrupo || "";
@@ -3042,6 +3085,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
     S.busca = "";
     S.meus = null;
     fecharModal2();
+    registrarAparelho2();
     const p = pessoa(S.jog);
     if (p && !p.perfil && !p.avatar) {
       ir2("perfil");
@@ -3952,6 +3996,7 @@ div.mrow{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
       } catch (e) {
       }
     }
+    registrarAparelho2();
     if (S.view === "perfil") carregarMeus(true);
     if (S.view === "config") carregarAdmin();
     render2();

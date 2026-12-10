@@ -33,7 +33,11 @@ function json_(txt) { return ContentService.createTextOutput(txt).setMimeType(Co
 function api(acao, dadosJson, sessao) {
   var cache = CacheService.getScriptCache();
   try {
-    if (acao === 'estado') return lerEstado_(cache);
+    if (acao === 'estado') {
+      var est = lerEstado_(cache);
+      try { est = est.replace(/\}\}\s*$/, ',"presenca":' + JSON.stringify(presenca_(cache, dadosJson)) + '}}'); } catch (e) { }
+      return est;
+    }
     if (acao === 'fotos') return lerFotosCache_(cache, dadosJson);
     if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
       return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
@@ -61,6 +65,24 @@ function api(acao, dadosJson, sessao) {
     if (acao === 'ativarToken') cache.put('falhasToken', String(Number(cache.get('falhasToken') || 0) + 1), 600);
     return JSON.stringify({ ok: false, erro: String(err && err.message || err) });
   }
+}
+
+// ---- quem está online: cada aparelho avisa a cada atualização (~30 s) e fica "vivo" por 90 s.
+//      Tudo no cache (nada é gravado na planilha). Um índice guarda as chaves vivas.
+function presenca_(cache, dadosJson) {
+  var d = {}; try { d = JSON.parse(dadosJson || '{}'); } catch (e) { }
+  var k = String(d.chave || ''), pid = String(d.pessoaId || '').slice(0, 30) || '-';
+  if (!/^[a-z0-9]{12,40}$/i.test(k)) k = '';
+  var idx = []; try { idx = JSON.parse(cache.get('onIdx') || '[]'); } catch (e) { idx = []; }
+  if (k) cache.put('on_' + k, pid, 90);
+  var vals = idx.length ? cache.getAll(idx.map(function (x) { return 'on_' + x; })) : {};
+  if (k) vals['on_' + k] = pid;
+  var vivos = idx.filter(function (x) { return vals['on_' + x] != null; });
+  if (k && vivos.indexOf(k) < 0) vivos.push(k);
+  if (vivos.length !== idx.length || (k && idx.indexOf(k) < 0)) cache.put('onIdx', JSON.stringify(vivos.slice(-500)), 21600);
+  var meus = 0, pessoas = {};
+  vivos.forEach(function (x) { var v = vals['on_' + x]; if (v && v !== '-') pessoas[v] = 1; if (pid !== '-' && v === pid) meus++; });
+  return { online: vivos.length, jogadores: Object.keys(pessoas).length, meus: meus };
 }
 
 // ---- cache em pedaços (o CacheService aceita até ~100 KB por chave)

@@ -361,7 +361,7 @@ var GSCore = (function () {
       config: cfg,
       grupos: grupos.map(function (g) { return { id: g.id, nome: g.nome, icone: g.icone, ordem: num(g.ordem) }; }),
       estacoes: estacoes,
-      pessoas: pessoas.map(function (p) { return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || '', frase: p.frase || '', perfil: p.chave ? 1 : 0 }; }),
+      pessoas: pessoas.map(function (p) { return { id: p.id, nome: p.nome, grupoId: p.grupoId, tipo: p.tipo, avatar: p.avatar || '', frase: p.frase || '', perfil: (p.avatar || p.frase) ? 1 : 0, aparelhos: chavesDe(p).length }; }),
       fila: fila.map(function (f) { return { id: f.id, estacaoId: f.estacaoId, pessoaId: f.pessoaId, status: f.status, entrouEm: num(f.entrouEm), rodada: num(f.rodada) || 1 }; }),
       partidasAtivas: ativas,
       partidasFeitas: contagem,
@@ -385,13 +385,29 @@ var GSCore = (function () {
       .map(function (p) { return { ts: num(p.ts), pontos: num(p.pontos), motivo: p.motivo }; });
   };
 
+  // vários aparelhos por pessoa: a coluna "chave" guarda as chaves separadas por vírgula
+  var MAX_APARELHOS = 8;
+  function chavesDe(p) { return String((p && p.chave) || '').split(',').filter(function (k) { return k.length >= 12; }); }
+  function ligarAparelho(repo, p, ch) {
+    ch = String(ch || '');
+    if (!p || !/^[a-z0-9]{12,40}$/i.test(ch)) return;
+    var l = chavesDe(p); if (l.indexOf(ch) >= 0) return;
+    l.push(ch); l = l.slice(-MAX_APARELHOS); p.chave = l.join(',');
+    repo.update('Pessoas', p.id, { chave: p.chave });
+  }
+  A.entrarAparelho = function (repo, d) {
+    var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
+    if (!p) erro('Jogador não encontrado.');
+    ligarAparelho(repo, p, d.chave);
+    return chavesDe(p).length;
+  };
   A.salvarPerfil = function (repo, d) {
     var p = repo.all('Pessoas').filter(function (x) { return x.id === d.pessoaId; })[0];
     if (!p) erro('Jogador não encontrado.');
     var chave = String(d.chave || '');
     if (chave.length < 12) erro('Aparelho não identificado. Recarregue a página.');
-    if (p.chave && p.chave !== chave) erro('Este perfil já foi personalizado em outro aparelho. Peça à coordenação para liberar.');
-    var patch = { chave: chave };
+    ligarAparelho(repo, p, chave);
+    var patch = {};
     if (d.grupoId !== undefined && d.grupoId !== p.grupoId) {
       if (p.tipo !== 'aluno') erro('Só alunos escolhem grupo.');
       if (!/^g\d+$/.test(String(d.grupoId)) || !repo.all('Grupos').some(function (g) { return g.id === d.grupoId; })) erro('Grupo inválido.');
@@ -454,7 +470,7 @@ var GSCore = (function () {
     if (!f) erro('Inscrição não encontrada.');
     if (f.pessoaId !== d.pessoaId) erro('Você só pode sair da sua própria fila.');
     var dono = repo.all('Pessoas').filter(function (x) { return x.id === f.pessoaId; })[0];
-    if (dono && dono.chave && d.chave !== undefined && dono.chave !== String(d.chave || '')) erro('Só a própria pessoa (no celular dela) ou o representante podem tirar essa inscrição.');
+    if (dono) ligarAparelho(repo, dono, d.chave);
     if (f.status !== 'aguardando') erro('Sua partida já começou.');
     repo.update('Fila', f.id, { status: 'saiu' });
     return true;
@@ -498,7 +514,6 @@ var GSCore = (function () {
     if (!de || !para) erro('Jogador não encontrado.');
     if (de.id === para.id) erro('Escolha outra pessoa para desafiar.');
     var chave = String(d.chave || '');
-    if (de.chave && de.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
     var est = repo.all('Estacoes').filter(function (e) { return e.id === d.estacaoId; })[0];
     if (!est) erro('Escolha o jogo do desafio.');
     var c = repo.getConfig(), lista = c.desafios || [], agora = repo.now();
@@ -506,7 +521,7 @@ var GSCore = (function () {
     if (meus.length >= 3) erro('Calma! No máximo 3 desafios a cada 10 minutos.');
     var dsf = { id: 'd' + repo.uid(), tipo: 'desafio', de: de.id, para: para.id, estacaoId: est.id, ts: agora, msg: String(d.msg || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
     lista.push(dsf); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 24 * 3600000; }).slice(-200);
-    if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
+    ligarAparelho(repo, de, chave);
     repo.setConfig(c);
     return dsf;
   };
@@ -516,7 +531,6 @@ var GSCore = (function () {
     var ps = repo.all('Pessoas'), de = ps.filter(function (x) { return x.id === d.de; })[0];
     if (!de) erro('Jogador não encontrado.');
     var chave = String(d.chave || '');
-    if (de.chave && de.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
     var tipo = d.tipo === 'convite' ? 'convite' : d.tipo === 'confronto' ? 'confronto' : 'provocacao';
     var validos = {}; ps.forEach(function (x) { validos[x.id] = 1; });
     var marcados = (d.marcados || []).filter(function (id, i, a) { return validos[id] && a.indexOf(id) === i; }).slice(0, 6);
@@ -530,7 +544,7 @@ var GSCore = (function () {
     if (lista.filter(function (x) { return x.de === de.id && agora - num(x.ts) < 10 * 60000; }).length >= 6) erro('Calma! Muitas mensagens em pouco tempo.');
     var post = { id: 'm' + repo.uid(), tipo: tipo, de: de.id, para: ps.some(function (x) { return x.id === d.para; }) ? d.para : '', estacaoId: d.estacaoId || '', rodada: num(d.rodada) || '', ts: agora, msg: msg, marcados: marcados };
     lista.push(post); c.desafios = lista.filter(function (x) { return agora - num(x.ts) < 24 * 3600000; }).slice(-200);
-    if (!de.chave && chave.length >= 12) repo.update('Pessoas', de.id, { chave: chave });
+    ligarAparelho(repo, de, chave);
     repo.setConfig(c);
     return post;
   };
@@ -539,7 +553,6 @@ var GSCore = (function () {
     var ps = repo.all('Pessoas'), eu = ps.filter(function (x) { return x.id === d.pessoaId; })[0];
     if (!eu) erro('Entre com seu nome para reagir.');
     var chave = String(d.chave || '');
-    if (eu.chave && eu.chave !== chave) erro('Este jogador está ligado a outro aparelho.');
     if (EMOJIS.indexOf(d.emoji) < 0) erro('Reação inválida.');
     var alvo = String(d.alvo || '');
     if (!/^[fm]:[A-Za-z0-9]+$/.test(alvo)) erro('Alvo inválido.');
@@ -549,7 +562,7 @@ var GSCore = (function () {
     if (l.length) a[d.emoji] = l; else delete a[d.emoji];
     if (Object.keys(a).length) r[alvo] = a; else delete r[alvo];
     c.reacoes = r;
-    if (!eu.chave && chave.length >= 12) repo.update('Pessoas', eu.id, { chave: chave });
+    ligarAparelho(repo, eu, chave);
     repo.setConfig(c);
     return a;
   };
@@ -573,7 +586,8 @@ var GSCore = (function () {
     var t = sessaoDe(repo, s), coord = t && t.papel === 'coordenacao';
     if (!coord) {
       var autor = repo.all('Pessoas').filter(function (x) { return x.id === post.de; })[0];
-      if (!autor || d.pessoaId !== autor.id || !autor.chave || autor.chave !== String(d.chave || '')) erro('Só quem escreveu (ou a coordenação) pode apagar.');
+      if (!autor || d.pessoaId !== autor.id) erro('Só quem escreveu (ou a coordenação) pode apagar.');
+      ligarAparelho(repo, autor, d.chave);
     }
     c.desafios = lista.filter(function (x) { return x.id !== d.id; });
     if (c.reacoes) delete c.reacoes['m:' + d.id];

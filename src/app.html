@@ -65,6 +65,7 @@ p{margin:.3em 0 .8em}
 @media(max-width:420px){#topo .st{font-size:10px}}
 #topo .dot{width:9px;height:9px;background:var(--g);display:inline-block;animation:blink 1.2s steps(2) infinite}
 #topo .dot.off{background:var(--p)}
+#onl{font:700 11px/1.2 var(--sk);color:var(--mu);text-align:center;padding:5px 10px 6px;border-top:1px solid #1d1d1d;letter-spacing:.05em}#onl b{color:var(--g)}#onl .eu b{color:var(--p)}@media(max-width:480px){#onl .lg{display:none}}#onl i{display:inline-block;width:7px;height:7px;background:var(--g);margin-right:6px;vertical-align:1px}
 @keyframes blink{50%{opacity:.15}}
 .logo{--s:10px;display:inline-flex;align-items:center;gap:calc(var(--s)*1.1);background:none;border:0;padding:0;cursor:pointer;color:#fff}
 .logo .lt{display:grid;justify-items:center;gap:calc(var(--s)*.45)}
@@ -74,7 +75,7 @@ p{margin:.3em 0 .8em}
 .logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
 </style>
 <div id="demo" hidden></div>
-<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus on" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus on" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div><div id="onl" hidden></div></header>
 
 <style>
 .cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
@@ -563,7 +564,7 @@ function api(acao, dados) {
         .catch(() => ko(new Error('Falha de conexão com o placar.')));
     } else {
       setTimeout(() => {
-        try { const r = GSCore.executar(DemoRepo, acao, JSON.parse(JSON.stringify(dados || {})), ses); if (!GSCore.ehLeitura(acao)) DemoRepo.salvar(); ok(r == null ? r : JSON.parse(JSON.stringify(r))); }
+        try { const r = GSCore.executar(DemoRepo, acao, JSON.parse(JSON.stringify(dados || {})), ses); if (!GSCore.ehLeitura(acao)) DemoRepo.salvar(); if (acao === 'estado' && r) r.presenca = { online: 1, jogadores: dados && dados.pessoaId ? 1 : 0, meus: dados && dados.pessoaId ? 1 : 0 }; ok(r == null ? r : JSON.parse(JSON.stringify(r))); }
         catch (e) { ko(e); }
       }, 160);
     }
@@ -596,8 +597,9 @@ function indexar() {
 async function atualizar(silencioso) {
   try {
     const t0 = Date.now();
-    const est = await api('estado');
+    const est = await api('estado', { pessoaId: S.jog || '', chave: chaveAparelho() });
     const ant = S.e;
+    S.pres = est.presenca || S.pres || null;
     S.e = est; S.off = est.agora - Math.round((t0 + Date.now()) / 2); S.upd = Date.now(); S.online = true;
     indexar();
     if (S.jog && !PM[S.jog]) { S.jog = null; LS.del('jogador'); }
@@ -644,6 +646,15 @@ function status() {
   let quem = S.jog && pessoa(S.jog) ? primeiro(pessoa(S.jog).nome) : '';
   if (S.ses) quem = (quem ? quem + ' · ' : '') + (ehCoord() ? 'COORD.' : 'REPRES.');
   tx.textContent = (S.online ? 'AO VIVO' : 'OFFLINE') + (S.e ? ' · ' + falta + 's' : '') + (quem ? ' · ' + quem.toUpperCase() : '');
+  const on = $('#onl'), pr = S.pres;
+  if (on) {
+    on.hidden = !pr;
+    if (pr) {
+      const meus = Math.max(S.jog ? 1 : 0, +pr.meus || 0);
+      const h = `<i></i><b>${pr.online}</b> ONLINE<span class="lg"> AGORA</span>${pr.jogadores ? `<span class="lg"> · <b>${pr.jogadores}</b> ${pr.jogadores > 1 ? 'JOGADORES' : 'JOGADOR'}</span>` : ''}${S.jog ? ` · <span class="eu">${meus > 1 ? 'SUAS SESSÕES' : 'SUA SESSÃO'}: <b>${meus}</b></span>` : ''}`;
+      if (on.innerHTML !== h) on.innerHTML = h;
+    }
+  }
 }
 
 // ================================================================ som
@@ -949,7 +960,8 @@ V.perfil = () => {
   const sel = S.figSel !== undefined ? S.figSel : (p.avatar || '');
   const prevP = Object.assign({}, p, { avatar: S.fotoNova ? 'nova' : sel });
   return `${S.primeira ? `<section class="aviso" style="text-align:center"><span class="px" style="color:var(--g)">BEM-VINDO(A) AO ARCADE!</span><br>Antes de jogar, escolha sua figurinha de jogador ou envie uma foto. Se pular, o arcade sorteia uma para você.</section>` : ''}
-  <section class="cx"><div class="in"><div class="pl">${av(prevP, 96)}<div><div class="lbl">MEU PERFIL</div><h2 class="nm">${esc(p.nome)}</h2><div class="mut sm">${esc(g ? g.nome : 'Sem grupo')} · ${r ? r.total + ' pts · #' + r.rank : 'sem pontos ainda'}</div></div></div></div></section>
+  <section class="cx"><div class="in"><div class="pl">${av(prevP, 96)}<div><div class="lbl">MEU PERFIL</div><h2 class="nm">${esc(p.nome)}</h2><div class="mut sm">${esc(g ? g.nome : 'Sem grupo')} · ${r ? r.total + ' pts · #' + r.rank : 'sem pontos ainda'}</div><div class="sm" style="margin-top:6px">Sessões online agora: <b style="color:var(--p)">${Math.max(1, +(S.pres && S.pres.meus) || 0)}</b> · aparelhos ligados ao perfil: <b style="color:var(--g)">${Math.max(1, +p.aparelhos || 0)}</b></div></div></div></div></section>
+  <p class="mut sm" style="margin-top:-10px">Você pode usar o Game Station em mais de um aparelho (celular, tablet, computador). Se aparecer uma sessão que não é sua, avise a coordenação.</p>
   <section><h2>ESCOLHA SUA FIGURINHA</h2>
     <div class="figs">${FIGS.map(k => `<button class="${!S.fotoNova && sel === 'f:' + k ? 'on' : ''}" data-a="fig" data-v="f:${k}" aria-label="${esc(k)}">${ic(k, 54)}</button>`).join('')}
     <label class="up ${S.fotoNova || (!S.figSel && String(p.avatar).startsWith('foto')) ? 'on' : ''}"><input type="file" accept="image/*" data-ch="foto" hidden>${S.fotoNova ? `<img src="${S.fotoNova}" alt="">` : '<span class="px">+</span>'}<small>SUA FOTO</small></label></div></section>
@@ -1423,8 +1435,13 @@ A.escolherJog = b => {
   const p = pessoa(b.dataset.id), g = grupo(p.grupoId);
   modal(`<div style="display:grid;gap:12px;justify-items:center;text-align:center">${av(p, 72)}<p class="lbl">CONFIRME</p><h2 style="color:#fff;margin:0">${esc(p.nome)}</h2><p class="mut">${esc(g ? g.nome : '')}</p><div class="row c"><button class="btn" data-a="souEu" data-id="${esc(p.id)}">SIM, SOU EU</button><button class="btn gh" data-a="fecharModal">NÃO SOU</button></div></div>`);
 };
+function registrarAparelho() {
+  if (!S.jog) return;
+  const k = 'ap_' + S.jog; if (LS.get(k, 0)) return;
+  api('entrarAparelho', { pessoaId: S.jog, chave: chaveAparelho() }).then(() => { LS.set(k, 1); atualizar(true); }).catch(() => { });
+}
 A.souEu = b => {
-  SOM.liga(); SOM.clique(); S.jog = b.dataset.id; LS.set('jogador', S.jog); S.busca = ''; S.meus = null; fecharModal();
+  SOM.liga(); SOM.clique(); S.jog = b.dataset.id; LS.set('jogador', S.jog); S.busca = ''; S.meus = null; fecharModal(); registrarAparelho();
   const p = pessoa(S.jog);
   if (p && !p.perfil && !p.avatar) { ir('perfil'); S.primeira = true; render(); } else ir('inicio');
 };
@@ -1850,6 +1867,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
   await atualizar();
   if (!S.e) { $('#app').innerHTML = `<div class="vazio" style="margin-top:20vh">Não consegui carregar o placar. <button class="lnk" onclick="location.reload()">Tentar de novo</button></div>`; setTimeout(iniciar, 8000); return; }
   if (S.ses) { try { const ok = await api('minhaSessao'); if (!ok) { S.ses = null; LS.del('sessao'); } else { S.ses = Object.assign(S.ses, ok); LS.set('sessao', S.ses); } } catch (e) { } }
+  registrarAparelho();
   if (S.view === 'perfil') carregarMeus(true);
   if (S.view === 'config') carregarAdmin();
   render(); agendar();
