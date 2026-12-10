@@ -74,7 +74,7 @@ p{margin:.3em 0 .8em}
 .logo .t1{font-size:calc(var(--s)*3.4)}.logo .t2{font-size:calc(var(--s)*2.55)}.logo .t3{font-size:calc(var(--s)*2.1)}
 </style>
 <div id="demo" hidden></div>
-<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
+<header id="topo"><div class="wrap"><button class="logo" data-a="home" style="--s:4.2px" aria-label="Início"></button><div class="tr"><div class="st"><span class="dot" id="dot"></span><span id="stx">CONECTANDO…</span></div><button class="acb mus on" data-a="musica" aria-label="Música de fundo" title="Música de fundo (liga/desliga)">♪</button><button class="acb" data-a="acesso" aria-label="Acesso da equipe">EQUIPE</button></div></div></header>
 
 <style>
 .cx{position:relative;padding:5px;--c:var(--p);--l:22px;--t:5px;background:linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t) no-repeat,linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l) no-repeat}
@@ -875,7 +875,7 @@ V.ranking = () => {
   const filtro = N(S.rk);
   const todos = R.filter(r => !filtro || N(r.nome).includes(filtro)).slice(0, 200);
   return `<div class="rkv">
-  <div class="rkh"><h1>RANKING</h1>${cdHTML(true)}<div class="row"><button class="btn sm ${S.som ? '' : 'gh'}" data-a="som">${S.som ? 'ALERTAS: ON' : 'ALERTAS: OFF'}</button><button class="btn sm ${MUS.on ? '' : 'gh'}" data-a="musica">${MUS.on ? 'MÚSICA: ON' : 'MÚSICA: OFF'}</button><button class="btn sm gh tvb" data-a="telao">${S.telao ? 'SAIR DO TELÃO' : 'MODO TELÃO'}</button></div></div>
+  <div class="rkh"><h1>RANKING</h1>${cdHTML(true)}<div class="row"><button class="btn sm ${S.som ? '' : 'gh'}" data-a="som">${S.som ? 'ALERTAS: ON' : 'ALERTAS: OFF'}</button><button class="btn sm ${musOn() ? '' : 'gh'}" data-a="musica">${musOn() ? 'MÚSICA: ON' : 'MÚSICA: OFF'}</button><button class="btn sm gh tvb" data-a="telao">${S.telao ? 'SAIR DO TELÃO' : 'MODO TELÃO'}</button></div></div>
   <div class="tk" style="--d:${Math.max(30, fr.length * 7)}s"><div class="tkt">${tkItems}${tkItems}</div></div>
   <div class="rkg"><div class="rkl">
     <section class="spod"><h2>TOP 3</h2>${pod}</section>
@@ -1595,7 +1595,7 @@ const MUS = {
   toca(f, t, d, tipo, v) { const c = SOM.ctx, o = c.createOscillator(), g = c.createGain(); o.type = tipo; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + .02); },
   desligar() { this.on = false; LS.set('musica', false); clearInterval(this.t); }
 };
-A.musica = () => { MUS.on ? MUS.desligar() : MUS.ligar(); toast(MUS.on ? 'Música de fundo ligada.' : 'Música de fundo desligada.'); const y = scrollY; render(); scrollTo(0, y); $$('.acb.mus').forEach(b => b.classList.toggle('on', MUS.on)); };
+A.musica = () => { if (!MUS.on && !SOM.ctx) SOM.liga(); MUS.on ? MUS.desligar() : MUS.ligar(); toast(MUS.on ? 'Música de fundo ligada.' : 'Música de fundo desligada.'); const y = scrollY; render(); scrollTo(0, y); $$('.acb.mus').forEach(b => b.classList.toggle('on', MUS.on)); };
 A.som = () => { S.som = !S.som; LS.set('som', S.som); if (S.som) { SOM.liga(); SOM.top10(); } render(); };
 A.selEst = b => { S.est = b.dataset.id; LS.set('estSel', S.est); render(); };
 A.addRasc = b => {
@@ -1742,7 +1742,15 @@ F.zerar = async f => {
 };
 
 // ================================================================ eventos
-document.addEventListener('pointerdown', () => { SOM.liga(); if (LS.get('musica', false) && !MUS.on) { MUS.ligar(); $$('.acb.mus').forEach(b => b.classList.add('on')); } }, { once: true });
+// música ligada por padrão: o navegador só deixa tocar depois do primeiro toque/tecla na página
+function musOn() { return MUS.on || (!SOM.ctx && LS.get('musica', true)); }
+function primeiroToque() {
+  SOM.liga();
+  if (LS.get('musica', true) && !MUS.on) MUS.ligar();
+  $$('.acb.mus').forEach(b => b.classList.toggle('on', MUS.on));
+  ['pointerdown', 'touchstart', 'keydown'].forEach(t => document.removeEventListener(t, primeiroToque, true));
+}
+['pointerdown', 'touchstart', 'keydown'].forEach(t => document.addEventListener(t, primeiroToque, true));
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]'); if (!b || !A[b.dataset.a]) return;
   ev.preventDefault(); A[b.dataset.a](b, ev);
