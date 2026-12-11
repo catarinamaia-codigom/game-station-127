@@ -979,6 +979,9 @@ function api(acao, dadosJson, sessao) {
     if (acao === 'fotos') return lerFotosCache_(cache, dadosJson);
     if (acao === 'recados') return lerRecados_(cache);
     if (acao === 'recado') return postarRecado_(cache, dadosJson);
+    if (acao === 'interacoes') return lerInteracoes_(cache, dadosJson);
+    if (acao === 'curtir') return curtir_(cache, dadosJson);
+    if (acao === 'comentar') return comentar_(cache, dadosJson);
     if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
       return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
     }
@@ -1281,4 +1284,89 @@ function postarRecado_(cache, dadosJson) {
   if (cli) cache.put('rc_' + cli, '1', 20);
   cache.put('rcmin_' + min, String(cnt + 1), 120); cache.remove('recados');
   return JSON.stringify({ ok: true, dados: item });
+}
+
+
+// =====================================================================
+//  CURTIDAS, REAÇÕES E COMENTÁRIOS (site final)
+//  Aba "Interacoes" (criada sozinha). Para esconder um comentário,
+//  escreva qualquer coisa na coluna "oculto".
+// =====================================================================
+var REACOES_ = { curtir: 1, haha: 1, fogo: 1, palmas: 1, amei: 1, gg: 1 };
+function abaInter_() {
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName('Interacoes');
+  if (!sh) { sh = ss.insertSheet('Interacoes'); sh.appendRow(['id', 'ts', 'tipo', 'item', 'reacao', 'nome', 'cli', 'texto', 'oculto']); sh.setFrozenRows(1); }
+  return sh;
+}
+function linhasInter_(cache) {
+  var c = cacheGetGrande_(cache, 'inter');
+  if (c) return JSON.parse(c);
+  var sh = abaInter_(), n = sh.getLastRow();
+  var rows = n > 1 ? sh.getRange(2, 1, n - 1, 9).getValues() : [];
+  var out = rows.filter(function (r) { return r[0] && !String(r[8]).trim(); }).map(function (r) {
+    return [String(r[0]), Number(r[1]) || 0, String(r[2]), String(r[3]), String(r[4]), String(r[5]).replace(/^'/, ''), String(r[6]), String(r[7]).replace(/^'/, '')];
+  });
+  try { cachePutGrande_(cache, 'inter', JSON.stringify(out), 20); } catch (e) { }
+  return out;
+}
+function montarInter_(rows, cli) {
+  var r = {}, c = {}, meus = [];
+  rows.forEach(function (x) {
+    var item = x[3];
+    if (x[2] === 'r') {
+      var it = r[item] = r[item] || {}, re = it[x[4]] = it[x[4]] || { n: 0, nomes: [] };
+      re.n++; if (re.nomes.length < 6 && re.nomes.indexOf(x[5]) < 0) re.nomes.push(x[5]);
+      if (cli && x[6] === cli) meus.push(item + '|' + x[4]);
+    } else if (x[2] === 'c') {
+      (c[item] = c[item] || []).push({ id: x[0], ts: x[1], nome: x[5], texto: x[7] });
+    }
+  });
+  Object.keys(c).forEach(function (k) { c[k].sort(function (a, b) { return a.ts - b.ts; }); if (c[k].length > 200) c[k] = c[k].slice(-200); });
+  return { r: r, c: c, meus: meus };
+}
+function cliDe_(d) { return String(d.cli || '').replace(/[^a-z0-9]/gi, '').slice(0, 32); }
+function itemDe_(d) { var s = String(d.item || ''); return /^[a-z0-9:_-]{1,48}$/i.test(s) ? s : ''; }
+function lerInteracoes_(cache, dadosJson) {
+  var d = {}; try { d = JSON.parse(dadosJson || '{}'); } catch (e) { }
+  return JSON.stringify({ ok: true, dados: montarInter_(linhasInter_(cache), cliDe_(d)) });
+}
+function curtir_(cache, dadosJson) {
+  var d = {}; try { d = JSON.parse(dadosJson || '{}'); } catch (e) { }
+  var cli = cliDe_(d), item = itemDe_(d), re = String(d.reacao || ''), nome = limpaTexto_(d.nome, 40);
+  if (!cli || !item || !REACOES_[re]) return JSON.stringify({ ok: false, erro: 'Pedido inválido.' });
+  if (!nome) return JSON.stringify({ ok: false, erro: 'Diga seu nome para reagir.' });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return JSON.stringify({ ok: false, erro: 'Muita gente agora. Tente de novo.' });
+  var on;
+  try {
+    var sh = abaInter_(), n = sh.getLastRow(), rows = n > 1 ? sh.getRange(2, 1, n - 1, 7).getValues() : [], achou = -1;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (rows[i][2] === 'r' && String(rows[i][3]) === item && String(rows[i][4]) === re && String(rows[i][6]) === cli) { achou = i; break; }
+    }
+    if (achou >= 0) { sh.deleteRow(achou + 2); on = false; }
+    else { sh.appendRow([Utilities.getUuid().slice(0, 8), Date.now(), 'r', item, re, nome, cli, '', '']); on = true; }
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  cache.remove('inter_n');
+  var st = montarInter_(linhasInter_(cache), cli);
+  return JSON.stringify({ ok: true, dados: { on: on, r: st.r[item] || {}, meus: st.meus } });
+}
+function comentar_(cache, dadosJson) {
+  var d = {}; try { d = JSON.parse(dadosJson || '{}'); } catch (e) { }
+  if (d.site) return JSON.stringify({ ok: true, dados: null });
+  var cli = cliDe_(d), item = itemDe_(d), nome = limpaTexto_(d.nome, 40), texto = limpaTexto_(d.texto, 300);
+  if (!item) return JSON.stringify({ ok: false, erro: 'Pedido inválido.' });
+  if (!nome) return JSON.stringify({ ok: false, erro: 'Diga seu nome para comentar.' });
+  if (texto.length < 1) return JSON.stringify({ ok: false, erro: 'Escreva seu comentário.' });
+  if (cli && cache.get('cm_' + cli)) return JSON.stringify({ ok: false, erro: 'Calma! Espere uns segundinhos para comentar de novo.' });
+  var min = Math.floor(Date.now() / 60000), cnt = Number(cache.get('cmmin_' + min) || 0);
+  if (cnt > 60) return JSON.stringify({ ok: false, erro: 'Muitos comentários agora. Tente de novo em 1 minuto.' });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return JSON.stringify({ ok: false, erro: 'Muita gente agora. Tente de novo.' });
+  var c = { id: Utilities.getUuid().slice(0, 8), ts: Date.now(), nome: nome.replace(/^'/, ''), texto: texto.replace(/^'/, '') };
+  try { abaInter_().appendRow([c.id, c.ts, 'c', item, '', nome, cli, texto, '']); SpreadsheetApp.flush(); }
+  finally { lock.releaseLock(); }
+  if (cli) cache.put('cm_' + cli, '1', 8);
+  cache.put('cmmin_' + min, String(cnt + 1), 120); cache.remove('inter_n');
+  return JSON.stringify({ ok: true, dados: c });
 }
