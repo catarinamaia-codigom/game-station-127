@@ -3,7 +3,7 @@
 Uso:  python3 build.py [URL_DO_APPS_SCRIPT]
 
 Gera:
-  index.html               -> página do GitHub Pages (usa a URL /exec do Apps Script; sem URL = modo demonstração)
+  app.html                 -> app do evento (arquivado; a página inicial agora é o site final) (usa a URL /exec do Apps Script; sem URL = modo demonstração)
   apps-script/index.html   -> cole no Apps Script como arquivo HTML "index"
   apps-script/Codigo.gs    -> cole no Apps Script como "Código.gs"
 """
@@ -37,10 +37,10 @@ html = re.sub(r'<script>([\s\S]*?)</script>', lambda m: '<script>' + transpilar(
 if not EB: print('aviso: esbuild não encontrado (npm i), JS sem transpilar')
 url = sys.argv[1] if len(sys.argv) > 1 else ''
 if not url:
-    m = re.search(r"GS_API_URL \|\| ['\"](https:[^'\"]*)['\"]", open(os.path.join(D, 'index.html'), encoding='utf-8').read()) if os.path.exists(os.path.join(D, 'index.html')) else None
+    m = re.search(r"GS_API_URL \|\| ['\"](https:[^'\"]*)['\"]", open(os.path.join(D, 'app.html'), encoding='utf-8').read()) if os.path.exists(os.path.join(D, 'app.html')) else None
     url = m.group(1) if m and m.group(1).startswith('https://') else ''
 os.makedirs(os.path.join(D, 'apps-script'), exist_ok=True)
-open(os.path.join(D, 'index.html'), 'w', encoding='utf-8').write(html.replace('/*@@API_URL@@*/', url))
+open(os.path.join(D, 'app.html'), 'w', encoding='utf-8').write(html.replace('/*@@API_URL@@*/', url))
 open(os.path.join(D, 'apps-script/index.html'), 'w', encoding='utf-8').write(html.replace('/*@@API_URL@@*/', ''))
 open(os.path.join(D, 'apps-script/Codigo.gs'), 'w', encoding='utf-8').write(core + '\n\n' + rd('src/server.gs'))
 print('ok', 'API:', url or '(vazio: modo demonstração no GitHub Pages)')

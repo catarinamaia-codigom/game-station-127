@@ -39,6 +39,8 @@ function api(acao, dadosJson, sessao) {
       return est;
     }
     if (acao === 'fotos') return lerFotosCache_(cache, dadosJson);
+    if (acao === 'recados') return lerRecados_(cache);
+    if (acao === 'recado') return postarRecado_(cache, dadosJson);
     if (acao === 'ativarToken' && Number(cache.get('falhasToken') || 0) >= 15) {
       return JSON.stringify({ ok: false, erro: 'Muitas tentativas erradas. Aguarde 10 minutos ou peça ajuda à coordenação.' });
     }
@@ -294,4 +296,51 @@ function escreverAbaRanking_(repo) {
   s.getRange(1, 7, b.length, 2).setValues(b);
   s.getRange(1, 1, 1, 8).setFontWeight('bold');
   s.getRange(1, 10).setValue('Atualizado em ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM HH:mm:ss'));
+}
+
+
+// =====================================================================
+//  MURAL DE RECADOS (site final)
+//  Fica na aba "Recados" da planilha (criada sozinha no primeiro recado).
+//  Para esconder um recado, escreva qualquer coisa na coluna "oculto".
+// =====================================================================
+function abaRecados_() {
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName('Recados');
+  if (!sh) { sh = ss.insertSheet('Recados'); sh.appendRow(['id', 'ts', 'nome', 'texto', 'icone', 'oculto']); sh.setFrozenRows(1); }
+  return sh;
+}
+function limpaTexto_(x, n) {
+  var s = String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+function lerRecados_(cache) {
+  var c = cache.get('recados'); if (c) return c;
+  var sh = abaRecados_(), n = sh.getLastRow();
+  var rows = n > 1 ? sh.getRange(2, 1, n - 1, 6).getValues() : [];
+  var lista = rows.filter(function (r) { return r[0] && !String(r[5]).trim(); })
+    .map(function (r) { return { id: String(r[0]), ts: Number(r[1]) || 0, nome: String(r[2]).replace(/^'/, ''), texto: String(r[3]).replace(/^'/, ''), icone: String(r[4]) }; })
+    .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 400);
+  var out = JSON.stringify({ ok: true, dados: lista });
+  try { cache.put('recados', out, 30); } catch (e) { }
+  return out;
+}
+function postarRecado_(cache, dadosJson) {
+  var d = {}; try { d = JSON.parse(dadosJson || '{}'); } catch (e) { }
+  if (d.site) return JSON.stringify({ ok: true, dados: null });
+  var nome = limpaTexto_(d.nome, 40), texto = limpaTexto_(d.texto, 280);
+  var icone = /^[a-z]{2,16}$/.test(String(d.icone || '')) ? String(d.icone) : 'estrela';
+  if (!nome) return JSON.stringify({ ok: false, erro: 'Escreva seu nome.' });
+  if (texto.length < 2) return JSON.stringify({ ok: false, erro: 'Escreva sua mensagem.' });
+  var cli = String(d.cli || '').replace(/[^a-z0-9]/gi, '').slice(0, 32);
+  if (cli && cache.get('rc_' + cli)) return JSON.stringify({ ok: false, erro: 'Calma! Espere uns segundinhos para mandar outro recado.' });
+  var min = Math.floor(Date.now() / 60000), cnt = Number(cache.get('rcmin_' + min) || 0);
+  if (cnt > 40) return JSON.stringify({ ok: false, erro: 'Muitos recados agora. Tente de novo em 1 minuto.' });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return JSON.stringify({ ok: false, erro: 'Muita gente mandando ao mesmo tempo. Tente de novo.' });
+  var item = { id: Utilities.getUuid().slice(0, 8), ts: Date.now(), nome: nome.replace(/^'/, ''), texto: texto.replace(/^'/, ''), icone: icone };
+  try { abaRecados_().appendRow([item.id, item.ts, nome, texto, icone, '']); SpreadsheetApp.flush(); }
+  finally { lock.releaseLock(); }
+  if (cli) cache.put('rc_' + cli, '1', 20);
+  cache.put('rcmin_' + min, String(cnt + 1), 120); cache.remove('recados');
+  return JSON.stringify({ ok: true, dados: item });
 }
